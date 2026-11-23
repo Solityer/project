@@ -1,0 +1,8 @@
+[2026-11-09T04:40:33.199966+00:00] CONTROLLER_START run_id=detached_smoke_20261109T044033Z_e2e9cfa0 pid=300690
+COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/tests/detached_marker_job.py", "--marker", "/home/pzh/project/src/supplementary_experiments/tests/detached_smoke/detached_smoke_20261109T044033Z_e2e9cfa0/marker.json", "--delay", "8.0"]
+WORKING_DIRECTORY /home/pzh/project
+ENV_TMPDIR /home/pzh/project/src/supplementary_experiments/runtime/launcher/detached_smoke_20261109T044033Z_e2e9cfa0/tmp
+ENV_CUDA_CACHE_PATH /home/pzh/project/src/supplementary_experiments/runtime/launcher/detached_smoke_20261109T044033Z_e2e9cfa0/cuda-cache
+ENV_XDG_CACHE_HOME /home/pzh/project/src/supplementary_experiments/runtime/launcher/detached_smoke_20261109T044033Z_e2e9cfa0/xdg-cache
+NONFORMAL_DETACHED_MARKER_WRITTEN /home/pzh/project/src/supplementary_experiments/tests/detached_smoke/detached_smoke_20261109T044033Z_e2e9cfa0/marker.json
+[2026-11-09T04:40:41.232162+00:00] CONTROLLER_FINISH exit_code=0

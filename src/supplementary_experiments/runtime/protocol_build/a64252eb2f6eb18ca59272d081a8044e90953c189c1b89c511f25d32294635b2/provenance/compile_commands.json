@@ -1,0 +1,308 @@
+[
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DCURVE=bls12_381 -DCURVE_ID=2 -DFIELD_ID=2 --options-file CMakeFiles/gatzk_icicle_bls12_381_msm.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Xcompiler=-fPIC --expt-relaxed-constexpr -include=cstdint -x cu -rdc=true -c /home/pzh/project/src/supplementary_experiments/build/generated/icicle_v28_msm/extern.cu -o CMakeFiles/gatzk_icicle_bls12_381_msm.dir/src/supplementary_experiments/build/generated/icicle_v28_msm/extern.cu.o",
+  "file": "/home/pzh/project/src/supplementary_experiments/build/generated/icicle_v28_msm/extern.cu",
+  "output": "gatzk-core/CMakeFiles/gatzk_icicle_bls12_381_msm.dir/src/supplementary_experiments/build/generated/icicle_v28_msm/extern.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DFIELD=bls12_381 -DFIELD_ID=2 --options-file CMakeFiles/gatzk_icicle_bls12_381_ntt.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Xcompiler=-fPIC --expt-relaxed-constexpr -include=cstdint -x cu -rdc=true -c /home/pzh/project/third_party/icicle/icicle/src/ntt/extern.cu -o CMakeFiles/gatzk_icicle_bls12_381_ntt.dir/third_party/icicle/icicle/src/ntt/extern.cu.o",
+  "file": "/home/pzh/project/third_party/icicle/icicle/src/ntt/extern.cu",
+  "output": "gatzk-core/CMakeFiles/gatzk_icicle_bls12_381_ntt.dir/third_party/icicle/icicle/src/ntt/extern.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DFIELD=bls12_381 -DFIELD_ID=2 --options-file CMakeFiles/gatzk_icicle_bls12_381_ntt.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Xcompiler=-fPIC --expt-relaxed-constexpr -include=cstdint -x cu -rdc=true -c /home/pzh/project/third_party/icicle/icicle/src/ntt/kernel_ntt.cu -o CMakeFiles/gatzk_icicle_bls12_381_ntt.dir/third_party/icicle/icicle/src/ntt/kernel_ntt.cu.o",
+  "file": "/home/pzh/project/third_party/icicle/icicle/src/ntt/kernel_ntt.cu",
+  "output": "gatzk-core/CMakeFiles/gatzk_icicle_bls12_381_ntt.dir/third_party/icicle/icicle/src/ntt/kernel_ntt.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/algebra/eval_backend.cpp.o -c /home/pzh/project/src/algebra/eval_backend.cpp",
+  "file": "/home/pzh/project/src/algebra/eval_backend.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/algebra/eval_backend.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/algebra/field_io.cpp.o -c /home/pzh/project/src/algebra/field_io.cpp",
+  "file": "/home/pzh/project/src/algebra/field_io.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/algebra/field_io.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/effective_memory.cpp.o -c /home/pzh/project/src/util/effective_memory.cpp",
+  "file": "/home/pzh/project/src/util/effective_memory.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/effective_memory.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/spill_arena_accounting.cpp.o -c /home/pzh/project/src/util/spill_arena_accounting.cpp",
+  "file": "/home/pzh/project/src/util/spill_arena_accounting.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/spill_arena_accounting.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/storage_reservation.cpp.o -c /home/pzh/project/src/util/storage_reservation.cpp",
+  "file": "/home/pzh/project/src/util/storage_reservation.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/storage_reservation.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/trace_spill.cpp.o -c /home/pzh/project/src/util/trace_spill.cpp",
+  "file": "/home/pzh/project/src/util/trace_spill.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/trace_spill.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/algebra/polynomial.cpp.o -c /home/pzh/project/src/algebra/polynomial.cpp",
+  "file": "/home/pzh/project/src/algebra/polynomial.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/algebra/polynomial.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/algebra/vector_ops.cpp.o -c /home/pzh/project/src/algebra/vector_ops.cpp",
+  "file": "/home/pzh/project/src/algebra/vector_ops.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/algebra/vector_ops.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/crypto/curve.cpp.o -c /home/pzh/project/src/crypto/curve.cpp",
+  "file": "/home/pzh/project/src/crypto/curve.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/crypto/curve.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/crypto/kzg.cpp.o -c /home/pzh/project/src/crypto/kzg.cpp",
+  "file": "/home/pzh/project/src/crypto/kzg.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/crypto/kzg.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/crypto/transcript.cpp.o -c /home/pzh/project/src/crypto/transcript.cpp",
+  "file": "/home/pzh/project/src/crypto/transcript.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/crypto/transcript.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/data/loader.cpp.o -c /home/pzh/project/src/data/loader.cpp",
+  "file": "/home/pzh/project/src/data/loader.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/data/loader.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/model/gat.cpp.o -c /home/pzh/project/src/model/gat.cpp",
+  "file": "/home/pzh/project/src/model/gat.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/model/gat.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/lookup.cpp.o -c /home/pzh/project/src/protocol/lookup.cpp",
+  "file": "/home/pzh/project/src/protocol/lookup.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/lookup.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/challenges.cpp.o -c /home/pzh/project/src/protocol/challenges.cpp",
+  "file": "/home/pzh/project/src/protocol/challenges.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/challenges.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/opening_registry.cpp.o -c /home/pzh/project/src/protocol/opening_registry.cpp",
+  "file": "/home/pzh/project/src/protocol/opening_registry.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/opening_registry.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/artifact_export.cpp.o -c /home/pzh/project/src/protocol/artifact_export.cpp",
+  "file": "/home/pzh/project/src/protocol/artifact_export.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/artifact_export.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/internal/t_edge_descriptor.cpp.o -c /home/pzh/project/src/protocol/internal/t_edge_descriptor.cpp",
+  "file": "/home/pzh/project/src/protocol/internal/t_edge_descriptor.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/internal/t_edge_descriptor.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/prover.cpp.o -c /home/pzh/project/src/protocol/prover.cpp",
+  "file": "/home/pzh/project/src/protocol/prover.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/prover.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/proof_codec.cpp.o -c /home/pzh/project/src/protocol/proof_codec.cpp",
+  "file": "/home/pzh/project/src/protocol/proof_codec.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/proof_codec.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/psq.cpp.o -c /home/pzh/project/src/protocol/psq.cpp",
+  "file": "/home/pzh/project/src/protocol/psq.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/psq.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/quotients.cpp.o -c /home/pzh/project/src/protocol/quotients.cpp",
+  "file": "/home/pzh/project/src/protocol/quotients.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/quotients.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/schema.cpp.o -c /home/pzh/project/src/protocol/schema.cpp",
+  "file": "/home/pzh/project/src/protocol/schema.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/schema.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/schema_labels.cpp.o -c /home/pzh/project/src/protocol/schema_labels.cpp",
+  "file": "/home/pzh/project/src/protocol/schema_labels.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/schema_labels.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/trace.cpp.o -c /home/pzh/project/src/protocol/trace.cpp",
+  "file": "/home/pzh/project/src/protocol/trace.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/trace.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/verifier.cpp.o -c /home/pzh/project/src/protocol/verifier.cpp",
+  "file": "/home/pzh/project/src/protocol/verifier.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/verifier.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/verifier_context.cpp.o -c /home/pzh/project/src/protocol/verifier_context.cpp",
+  "file": "/home/pzh/project/src/protocol/verifier_context.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/verifier_context.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/verifier_registration_artifact.cpp.o -c /home/pzh/project/src/protocol/verifier_registration_artifact.cpp",
+  "file": "/home/pzh/project/src/protocol/verifier_registration_artifact.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/verifier_registration_artifact.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/protocol/zkmap.cpp.o -c /home/pzh/project/src/protocol/zkmap.cpp",
+  "file": "/home/pzh/project/src/protocol/zkmap.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/zkmap.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/config.cpp.o -c /home/pzh/project/src/util/config.cpp",
+  "file": "/home/pzh/project/src/util/config.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/config.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/logging.cpp.o -c /home/pzh/project/src/util/logging.cpp",
+  "file": "/home/pzh/project/src/util/logging.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/logging.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/util/route2.cpp.o -c /home/pzh/project/src/util/route2.cpp",
+  "file": "/home/pzh/project/src/util/route2.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/util/route2.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/mechanism/runtime.cpp.o -c /home/pzh/project/src/mechanism/runtime.cpp",
+  "file": "/home/pzh/project/src/mechanism/runtime.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/mechanism/runtime.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/mechanism/route.cpp.o -c /home/pzh/project/src/mechanism/route.cpp",
+  "file": "/home/pzh/project/src/mechanism/route.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/mechanism/route.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/mechanism/codec.cpp.o -c /home/pzh/project/src/mechanism/codec.cpp",
+  "file": "/home/pzh/project/src/mechanism/codec.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/mechanism/codec.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/mechanism/feature_folding.cpp.o -c /home/pzh/project/src/mechanism/feature_folding.cpp",
+  "file": "/home/pzh/project/src/mechanism/feature_folding.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/mechanism/feature_folding.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/mechanism/shared_neighborhood.cpp.o -c /home/pzh/project/src/mechanism/shared_neighborhood.cpp",
+  "file": "/home/pzh/project/src/mechanism/shared_neighborhood.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/mechanism/shared_neighborhood.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -I/home/pzh/project/src -I/home/pzh/project/third_party/icicle/icicle/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -march=native -o CMakeFiles/gatzkml.dir/src/mechanism/real_input.cpp.o -c /home/pzh/project/src/mechanism/real_input.cpp",
+  "file": "/home/pzh/project/src/mechanism/real_input.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/mechanism/real_input.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 --options-file CMakeFiles/gatzkml.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Wall -Wextra -Wpedantic -x cu -rdc=true -c /home/pzh/project/src/algebra/cuda_backend.cu -o CMakeFiles/gatzkml.dir/src/algebra/cuda_backend.cu.o",
+  "file": "/home/pzh/project/src/algebra/cuda_backend.cu",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/algebra/cuda_backend.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 --options-file CMakeFiles/gatzkml.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Wall -Wextra -Wpedantic -x cu -rdc=true -c /home/pzh/project/src/algebra/cuda_ntt.cu -o CMakeFiles/gatzkml.dir/src/algebra/cuda_ntt.cu.o",
+  "file": "/home/pzh/project/src/algebra/cuda_ntt.cu",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/algebra/cuda_ntt.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 --options-file CMakeFiles/gatzkml.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Wall -Wextra -Wpedantic -x cu -rdc=true -c /home/pzh/project/src/crypto/cuda_msm.cu -o CMakeFiles/gatzkml.dir/src/crypto/cuda_msm.cu.o",
+  "file": "/home/pzh/project/src/crypto/cuda_msm.cu",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/crypto/cuda_msm.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 --options-file CMakeFiles/gatzkml.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Wall -Wextra -Wpedantic -x cu -rdc=true -c /home/pzh/project/src/protocol/cuda_t_edge.cu -o CMakeFiles/gatzkml.dir/src/protocol/cuda_t_edge.cu.o",
+  "file": "/home/pzh/project/src/protocol/cuda_t_edge.cu",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/cuda_t_edge.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 --options-file CMakeFiles/gatzkml.dir/includes_CUDA.rsp -O3 -DNDEBUG -std=c++17 -arch=native -Wall -Wextra -Wpedantic -x cu -rdc=true -c /home/pzh/project/src/protocol/cuda_t_fh.cu -o CMakeFiles/gatzkml.dir/src/protocol/cuda_t_fh.cu.o",
+  "file": "/home/pzh/project/src/protocol/cuda_t_fh.cu",
+  "output": "gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/cuda_t_fh.cu.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -o CMakeFiles/gatzk_run.dir/src/main.cpp.o -c /home/pzh/project/src/main.cpp",
+  "file": "/home/pzh/project/src/main.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzk_run.dir/src/main.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -o CMakeFiles/gatzk_mechanism.dir/src/mechanism/main.cpp.o -c /home/pzh/project/src/mechanism/main.cpp",
+  "file": "/home/pzh/project/src/mechanism/main.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzk_mechanism.dir/src/mechanism/main.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -o CMakeFiles/gatzk_registry_register.dir/tools/register_verifier_registry.cpp.o -c /home/pzh/project/tools/register_verifier_registry.cpp",
+  "file": "/home/pzh/project/tools/register_verifier_registry.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzk_registry_register.dir/tools/register_verifier_registry.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/src/supplementary_experiments/build/generated -I/home/pzh/project/include -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -o CMakeFiles/gatzk_registry_inspect.dir/tools/inspect_verifier_registry.cpp.o -c /home/pzh/project/tools/inspect_verifier_registry.cpp",
+  "file": "/home/pzh/project/tools/inspect_verifier_registry.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzk_registry_inspect.dir/tools/inspect_verifier_registry.cpp.o"
+},
+{
+  "directory": "/home/pzh/project/src/supplementary_experiments/build/gatzk-core",
+  "command": "/usr/bin/c++ -DGATZK_CANONICAL_SCALE_CHAIN_PATH=\\\"/home/pzh/project/configs/quantization_scale_chain.cfg\\\" -DGATZK_CRYPTO_BACKEND_NAME=\\\"mcl\\\" -DGATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT=1 -DGATZK_ENABLE_CUDA_BACKEND=1 -DGATZK_ENABLE_FAST_MSM_DEFAULT=1 -DGATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT=1 -DGATZK_ENABLE_PACKED_FFT_DEFAULT=1 -DGATZK_ENABLE_PARALLEL_FFT_DEFAULT=1 -DGATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT=1 -DGATZK_USE_MCL=1 -I/home/pzh/project/include -I/home/pzh/project/src/supplementary_experiments/build/generated -isystem /home/pzh/project/third_party/mcl/include -isystem /usr/local/cuda/targets/sbsa-linux/include -O3 -DNDEBUG -std=c++20 -o CMakeFiles/gatzk_srs_setup.dir/tools/srs/generate_srs.cpp.o -c /home/pzh/project/tools/srs/generate_srs.cpp",
+  "file": "/home/pzh/project/tools/srs/generate_srs.cpp",
+  "output": "gatzk-core/CMakeFiles/gatzk_srs_setup.dir/tools/srs/generate_srs.cpp.o"
+}
+]

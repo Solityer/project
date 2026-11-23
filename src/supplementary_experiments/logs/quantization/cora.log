@@ -1,0 +1,37 @@
+
+[2026-11-09T03:30:39.552492+00:00] COMMAND /home/pzh/project/src/supplementary_experiments/build/bin/gatzk_supplementary_quantization --dataset cora --config /home/pzh/project/configs/cora_secure.cfg --output-dir /home/pzh/project/src/supplementary_experiments/results/quantization/cora
+QUANTIZATION_CONTEXT_BEGIN dataset=cora
+QUANTIZATION_ERROR static context identity changed while loading private resources
+EXIT_CODE 1
+
+[2026-11-09T04:00:40.153231+00:00] ATTEMPT_BEGIN dataset=cora binary_sha256=b349affd15236dd03b4838f9ace0d1e9f61ca21a4c2df0c35cc0f4121451300c
+CONTEXT_SOURCE_HASH_BEGIN dataset=cora
+CONTEXT_SOURCE_HASH_DONE dataset=cora snapshot_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
+CONTEXT_SNAPSHOT_COPY_BEGIN dataset=cora snapshot_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
+CONTEXT_SNAPSHOT_COPY_DONE dataset=cora snapshot_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
+CONTEXT_RESOURCE_IDENTITY_BEGIN dataset=cora
+RESOURCE_HASH_BEGIN dataset=cora name=data_root path=/home/pzh/project/data
+RESOURCE_HASH_DONE dataset=cora name=data_root sha256=39027a6e94dcd3d5872c6d82f9b746fa3532e254eb72a3e0f5d9edd8d63d2462
+RESOURCE_HASH_BEGIN dataset=cora name=cache_root path=/home/pzh/project/data/cache
+RESOURCE_HASH_DONE dataset=cora name=cache_root sha256=10e4acd95959b5bf75335543adac51b27ba59aaca96365c9da90bde62ddc540d
+RESOURCE_HASH_BEGIN dataset=cora name=checkpoint_bundle path=/home/pzh/project/artifacts/checkpoints/cora_gat
+RESOURCE_HASH_DONE dataset=cora name=checkpoint_bundle sha256=e5d2216f1f979d6dd030e427712db84a0a9b2597a49c405576cda1716ec8cc87
+RESOURCE_HASH_BEGIN dataset=cora name=srs_path path=/home/pzh/project/artifacts/srs/cora_formal_srs
+RESOURCE_HASH_DONE dataset=cora name=srs_path sha256=d6abda3409984d045f7e3acdf28201a8edc8e332d198d5f22ee1f848191eb4ed
+RESOURCE_HASH_BEGIN dataset=cora name=dataset_cache path=/home/pzh/project/data/cache/cora
+RESOURCE_HASH_DONE dataset=cora name=dataset_cache sha256=30657002bb21fcc04e6620b4f35fa1c7b86a3e6d7ba03b5e4c9f724643e9580e
+RESOURCE_HASH_BEGIN dataset=cora name=dataset_data path=/home/pzh/project/data/cora
+RESOURCE_HASH_DONE dataset=cora name=dataset_data sha256=42d529b285749895d648a6058b815b034c6dece84ee76c1c24d1a127e8ffa0bd
+CONTEXT_RESOURCE_IDENTITY_DONE dataset=cora
+CONTEXT_SNAPSHOT_READY path=/home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a manifest_sha256=8bf1a0104835fc886325fbb77fa3d8b50903316b1764bccd7fb77b6c374dac79
+COMMAND ["/home/pzh/project/src/supplementary_experiments/build/bin/gatzk_supplementary_quantization", "--dataset", "cora", "--config", "/home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/cora_secure.cfg", "--output-dir", "/home/pzh/project/src/supplementary_experiments/results/quantization/cora"]
+ENV_TMPDIR /home/pzh/project/src/supplementary_experiments/runtime/tmp
+ENV_CUDA_CACHE_PATH /home/pzh/project/src/supplementary_experiments/runtime/cuda-cache
+ENV_XDG_CACHE_HOME /home/pzh/project/src/supplementary_experiments/runtime/xdg-cache
+QUANTIZATION_CONTEXT_BEGIN dataset=cora
+QUANTIZATION_CONTEXT_READY dataset=cora nodes=2708 edges=13264 graphs=1
+QUANTIZATION_FP32_READY dataset=cora rows=2708 width=7
+QUANTIZATION_FIXED_TRACE_BEGIN dataset=cora
+QUANTIZATION_FIXED_TRACE_READY dataset=cora public_logits=18956
+QUANTIZATION_RESULT_OK dataset=cora rows=2708 graphs=1 output_dim=7 mae=0.030383457459873333 rmse=0.030392292581944723 max_abs=0.031097576022148132 relative_l2=0.98222728688387773 reference_hash=2d1b86f23e450431a1e14304e293fb4d46f45d37e1a64e57bd77112000302b86
+EXIT_CODE 0

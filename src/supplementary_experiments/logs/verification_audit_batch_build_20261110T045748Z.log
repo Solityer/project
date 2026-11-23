@@ -1,0 +1,52 @@
+[  1%] Built target gatzk_mcl_build
+[  6%] Built target gatzk_icicle_bls12_381_ntt
+[ 11%] Built target gatzk_icicle_bls12_381_msm
+[ 13%] Building CXX object gatzk-core/CMakeFiles/gatzkml.dir/src/protocol/artifact_export.cpp.o
+/home/pzh/project/src/protocol/artifact_export.cpp: In function ‘std::string gatzk::protocol::{anonymous}::sha256_file_hex(const std::filesystem::__cxx11::path&)’:
+/home/pzh/project/src/protocol/artifact_export.cpp:101:24: warning: ‘int SHA256_Init(SHA256_CTX*)’ is deprecated: Since OpenSSL 3.0 [-Wdeprecated-declarations]
+  101 |             SHA256_Init(&context);
+      |             ~~~~~~~~~~~^~~~~~~~~~
+In file included from /home/pzh/project/src/protocol/artifact_export.cpp:27:
+/usr/include/openssl/sha.h:73:27: note: declared here
+   73 | OSSL_DEPRECATEDIN_3_0 int SHA256_Init(SHA256_CTX *c);
+      |                           ^~~~~~~~~~~
+/home/pzh/project/src/protocol/artifact_export.cpp:109:34: warning: ‘int SHA256_Update(SHA256_CTX*, const void*, size_t)’ is deprecated: Since OpenSSL 3.0 [-Wdeprecated-declarations]
+  109 |                     SHA256_Update(&context, buffer.data(), static_cast<std::size_t>(count));
+      |                     ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/include/openssl/sha.h:74:27: note: declared here
+   74 | OSSL_DEPRECATEDIN_3_0 int SHA256_Update(SHA256_CTX *c,
+      |                           ^~~~~~~~~~~~~
+/home/pzh/project/src/protocol/artifact_export.cpp:117:25: warning: ‘int SHA256_Final(unsigned char*, SHA256_CTX*)’ is deprecated: Since OpenSSL 3.0 [-Wdeprecated-declarations]
+  117 |             SHA256_Final(digest.data(), &context);
+      |             ~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/include/openssl/sha.h:76:27: note: declared here
+   76 | OSSL_DEPRECATEDIN_3_0 int SHA256_Final(unsigned char *md, SHA256_CTX *c);
+      |                           ^~~~~~~~~~~~
+[ 15%] Linking CXX static library libgatzkml.a
+[ 86%] Built target gatzkml
+[ 88%] Building CXX object CMakeFiles/gatzk_supplementary.dir/protocol/runner.cpp.o
+[ 89%] Building CXX object CMakeFiles/gatzk_supplementary.dir/cli/main.cpp.o
+[ 91%] Building CXX object CMakeFiles/gatzk_supplementary.dir/protocol/exp2.cpp.o
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp:28:31: warning: ISO C++ does not support ‘__int128’ for ‘type name’ [-Wpedantic]
+   28 |         using Wide = unsigned __int128;
+      |                               ^~~~~~~~
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp: In function ‘bool gatzk::supplementary::{anonymous}::verify_route(VerifyContext&, const std::string&, const std::vector<std::__cxx11::basic_string<char> >&, const std::vector<std::__cxx11::basic_string<char> >&)’:
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp:439:25: warning: possibly dangling reference to a temporary [-Wdangling-reference]
+  439 |             const auto &group = mechanism::internal::required_opening_group(context.proof, stem + "/zeta");
+      |                         ^~~~~
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp:439:76: note: the temporary was destroyed at the end of the full expression ‘gatzk::mechanism::internal::required_opening_group((* & context.gatzk::mechanism::internal::ProofVerifyContext::proof), std::operator+(const __cxx11::basic_string<_CharT, _Traits, _Allocator>&, const _CharT*) [with _CharT = char; _Traits = char_traits<char>; _Alloc = allocator<char>](((const char*)"/zeta")))’
+  439 |             const auto &group = mechanism::internal::required_opening_group(context.proof, stem + "/zeta");
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp: In function ‘bool gatzk::supplementary::verify_exp2({anonymous}::VerifyContext&, Scheme)’:
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp:616:29: warning: possibly dangling reference to a temporary [-Wdangling-reference]
+  616 |                 const auto &record = mechanism::internal::required_commitment(context.proof, label);
+      |                             ^~~~~~
+/home/pzh/project/src/supplementary_experiments/protocol/exp2.cpp:616:78: note: the temporary was destroyed at the end of the full expression ‘gatzk::mechanism::internal::required_commitment((* & context.gatzk::mechanism::internal::ProofVerifyContext::proof), std::__cxx11::basic_string<char>(label, std::allocator<char>()))’
+  616 |                 const auto &record = mechanism::internal::required_commitment(context.proof, label);
+      |                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~
+[ 93%] Building CXX object CMakeFiles/gatzk_supplementary.dir/quantization/quantization.cpp.o
+[ 94%] Building CXX object CMakeFiles/gatzk_supplementary.dir/protocol/exp3.cpp.o
+[ 96%] Building CXX object CMakeFiles/gatzk_supplementary.dir/protocol/exp3_inventory.cpp.o
+[ 98%] Linking CUDA device code CMakeFiles/gatzk_supplementary.dir/cmake_device_link.o
+[100%] Linking CXX executable bin/gatzk_supplementary
+[100%] Built target gatzk_supplementary

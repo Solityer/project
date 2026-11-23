@@ -1,0 +1,30 @@
+
+[2026-11-09T04:03:14.873432+00:00] ATTEMPT_BEGIN dataset=citeseer binary_sha256=b349affd15236dd03b4838f9ace0d1e9f61ca21a4c2df0c35cc0f4121451300c
+CONTEXT_SOURCE_HASH_BEGIN dataset=citeseer
+CONTEXT_SOURCE_HASH_DONE dataset=citeseer snapshot_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
+CONTEXT_RESOURCE_IDENTITY_BEGIN dataset=citeseer
+RESOURCE_HASH_BEGIN dataset=citeseer name=data_root path=/home/pzh/project/data
+RESOURCE_HASH_DONE dataset=citeseer name=data_root sha256=39027a6e94dcd3d5872c6d82f9b746fa3532e254eb72a3e0f5d9edd8d63d2462
+RESOURCE_HASH_BEGIN dataset=citeseer name=cache_root path=/home/pzh/project/data/cache
+RESOURCE_HASH_DONE dataset=citeseer name=cache_root sha256=10e4acd95959b5bf75335543adac51b27ba59aaca96365c9da90bde62ddc540d
+RESOURCE_HASH_BEGIN dataset=citeseer name=checkpoint_bundle path=/home/pzh/project/artifacts/checkpoints/citeseer_gat
+RESOURCE_HASH_DONE dataset=citeseer name=checkpoint_bundle sha256=cb3d3febe149c2bc4131808a190a622b19a28d86054ac508dffd8af9a1566264
+RESOURCE_HASH_BEGIN dataset=citeseer name=srs_path path=/home/pzh/project/artifacts/srs/citeseer_formal_srs
+RESOURCE_HASH_DONE dataset=citeseer name=srs_path sha256=b625274adb4edab3fd9c82bd85b749aa1e76d4eb065f183cfa5aab3cc0c953d7
+RESOURCE_HASH_BEGIN dataset=citeseer name=dataset_cache path=/home/pzh/project/data/cache/citeseer
+RESOURCE_HASH_DONE dataset=citeseer name=dataset_cache sha256=14876a1c8c87ac7766a907680ebf789f2fd771e734796fff642b7035ddee0867
+RESOURCE_HASH_BEGIN dataset=citeseer name=dataset_data path=/home/pzh/project/data/citeseer
+RESOURCE_HASH_DONE dataset=citeseer name=dataset_data sha256=c57f35a75ec8a914f09a79de1c026bee9ab2c6bb120376f3a79437215146c8b6
+CONTEXT_RESOURCE_IDENTITY_DONE dataset=citeseer
+CONTEXT_SNAPSHOT_READY path=/home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a manifest_sha256=8bf1a0104835fc886325fbb77fa3d8b50903316b1764bccd7fb77b6c374dac79
+COMMAND ["/home/pzh/project/src/supplementary_experiments/build/bin/gatzk_supplementary_quantization", "--dataset", "citeseer", "--config", "/home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/citeseer_secure.cfg", "--output-dir", "/home/pzh/project/src/supplementary_experiments/results/quantization/citeseer"]
+ENV_TMPDIR /home/pzh/project/src/supplementary_experiments/runtime/tmp
+ENV_CUDA_CACHE_PATH /home/pzh/project/src/supplementary_experiments/runtime/cuda-cache
+ENV_XDG_CACHE_HOME /home/pzh/project/src/supplementary_experiments/runtime/xdg-cache
+QUANTIZATION_CONTEXT_BEGIN dataset=citeseer
+QUANTIZATION_CONTEXT_READY dataset=citeseer nodes=3327 edges=12431 graphs=1
+QUANTIZATION_FP32_READY dataset=citeseer rows=3327 width=6
+QUANTIZATION_FIXED_TRACE_BEGIN dataset=citeseer
+QUANTIZATION_FIXED_TRACE_READY dataset=citeseer public_logits=19962
+QUANTIZATION_RESULT_OK dataset=citeseer rows=3327 graphs=1 output_dim=6 mae=0.02960740068833911 rmse=0.029626149961981332 max_abs=0.030992433428764343 relative_l2=0.9510089896787064 reference_hash=458a5b818447e04929c74253a5288618ebf57ba246c49a944ba9362178cc89d3
+EXIT_CODE 0

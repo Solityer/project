@@ -233,6 +233,7 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
             statement,
             output,
             gpu,
+            check_only,
         } => gat_witness(
             dataset,
             resource_manifest,
@@ -240,6 +241,7 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
             statement,
             output,
             gpu,
+            check_only,
         ),
         Commands::GatContract {
             output,
@@ -2526,6 +2528,34 @@ fn resolved_circuit_ref(
     })
 }
 
+fn producer_context_circuit_ref(context: &JsonValue) -> Result<BoundCircuitRef, EZKLError> {
+    let circuit = context
+        .get("circuit")
+        .cloned()
+        .ok_or_else(|| "producer setup context has no CircuitRef".to_string())?;
+    let circuit_ref: BoundCircuitRef = serde_json::from_value(circuit)?;
+    circuit_ref.validate().map_err(EZKLError::from)?;
+    Ok(circuit_ref)
+}
+
+fn validate_bound_circuit_ref_matches(
+    expected: &crate::gat_adapter::CircuitRef,
+    observed: &BoundCircuitRef,
+    label: &str,
+) -> Result<(), EZKLError> {
+    expected.validate().map_err(EZKLError::from)?;
+    observed.validate().map_err(EZKLError::from)?;
+    let expected = BoundCircuitRef::new(expected.clone());
+    if observed != &expected {
+        return Err(format!(
+            "{} CircuitRef does not match the current native setup artifacts",
+            label
+        )
+        .into());
+    }
+    Ok(())
+}
+
 fn copy_external_file(source: &Path, destination: &Path) -> Result<(), EZKLError> {
     if source != destination {
         if let Ok(metadata) = std::fs::symlink_metadata(destination) {
@@ -2994,14 +3024,12 @@ fn validate_statement_against_loaded(
                 .into(),
         );
     }
-    if !provenance_checks_disabled() {
-        if let Some(circuit_ref) = spec.circuit_ref.as_ref() {
-            if public.circuit.native != *circuit_ref {
-                return Err(
-                    "external public statement CircuitRef disagrees with bound native setup"
-                        .into(),
-                );
-            }
+    if let Some(circuit_ref) = spec.circuit_ref.as_ref() {
+        if public.circuit.native != *circuit_ref {
+            return Err(
+                "external public statement CircuitRef disagrees with bound native setup"
+                    .into(),
+            );
         }
     }
     Ok(())
@@ -6080,22 +6108,35 @@ fn validate_formal_producer_run(run_dir: &Path) -> Result<(), EZKLError> {
         return Err("formal producer run artifact resource identity is stale".into());
     }
     let setup_context = load_setup_circuit_ref(&run_relative.join(DEFAULT_GAT_SETUP_CONTEXT))?;
-    if !skip_provenance && setup_context != artifact.circuit_ref {
-        return Err("formal producer setup context disagrees with artifact circuit".into());
-    }
-    if skip_provenance {
-        let _: ExternalProducerManifest =
-            serde_json::from_slice(&std::fs::read(&producer_manifest_path)?)
-                .map_err(|error| format!("parse independent producer manifest: {}", error))?;
-        let _: JsonValue = serde_json::from_slice(&std::fs::read(&producer_context_path)?)
-            .map_err(|error| format!("parse producer setup context: {}", error))?;
-    }
+    let producer_manifest: ExternalProducerManifest =
+        serde_json::from_slice(&std::fs::read(&producer_manifest_path)?)
+            .map_err(|error| format!("parse independent producer manifest: {}", error))?;
+    let producer_context: JsonValue = serde_json::from_slice(&std::fs::read(&producer_context_path)?)
+        .map_err(|error| format!("parse producer setup context: {}", error))?;
+    let producer_context_ref = producer_context_circuit_ref(&producer_context)?;
+    let setup_circuit_ref = setup_context.native.clone();
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &artifact.circuit_ref,
+        "artifact manifest",
+    )?;
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &statement.public_ezkl.circuit,
+        "external statement",
+    )?;
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &producer_context_ref,
+        "producer context",
+    )?;
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &producer_manifest.circuit_ref,
+        "producer manifest",
+    )?;
     let mut bound_spec = loaded.spec.clone();
-    bound_spec.circuit_ref = if skip_provenance {
-        None
-    } else {
-        Some(artifact.circuit_ref.native.clone())
-    };
+    bound_spec.circuit_ref = Some(setup_circuit_ref);
     bound_spec.validate().map_err(EZKLError::from)?;
     validate_statement_against_loaded(&statement, &bound_spec)?;
     if !skip_provenance {
@@ -6338,9 +6379,19 @@ fn gat_prepare_final(
         compiled_sha.clone(),
         vk_sha.clone(),
     )?;
-    if !skip_provenance && setup_context.native != circuit_ref {
-        return Err("setup CircuitRef does not match the native setup artifacts".into());
-    }
+    validate_bound_circuit_ref_matches(&circuit_ref, &setup_context, "setup context")?;
+    let producer_context: JsonValue = serde_json::from_slice(&std::fs::read(&producer_context_path)?)
+        .map_err(|error| format!("parse producer setup context: {}", error))?;
+    let producer_manifest: ExternalProducerManifest =
+        serde_json::from_slice(&std::fs::read(&producer_manifest_path)?)
+            .map_err(|error| format!("parse independent producer manifest: {}", error))?;
+    let producer_context_ref = producer_context_circuit_ref(&producer_context)?;
+    validate_bound_circuit_ref_matches(&circuit_ref, &producer_context_ref, "producer context")?;
+    validate_bound_circuit_ref_matches(
+        &circuit_ref,
+        &producer_manifest.circuit_ref,
+        "producer manifest",
+    )?;
     let mut bound_spec = loaded.spec.clone();
     bound_spec.circuit_ref = Some(circuit_ref.clone());
     bound_spec.validate().map_err(EZKLError::from)?;
@@ -6356,6 +6407,11 @@ fn gat_prepare_final(
             "external public output Y disagrees element-by-element with public statement".into(),
         );
     }
+    validate_bound_circuit_ref_matches(
+        &circuit_ref,
+        &supplied_statement.public_ezkl.circuit,
+        "external statement",
+    )?;
     if !skip_provenance {
         let supplied_output_sha256 = get_file_hash(&public_output_path)?;
         if supplied_output_sha256 != supplied_statement.public_output_sha256 {
@@ -6363,11 +6419,6 @@ fn gat_prepare_final(
         }
     }
     validate_statement_against_loaded(&supplied_statement, &bound_spec)?;
-    if !skip_provenance && supplied_statement.public_ezkl.circuit.native != circuit_ref {
-        return Err(
-            "external public statement CircuitRef does not match the setup artifacts".into(),
-        );
-    }
     if !skip_provenance {
         validate_external_producer_manifest(
             &producer_manifest_path,
@@ -6504,6 +6555,7 @@ fn gat_witness(
     statement_path: PathBuf,
     output: PathBuf,
     gpu: bool,
+    check_only: bool,
 ) -> Result<String, EZKLError> {
     let skip_provenance = provenance_checks_disabled();
     if skip_provenance {
@@ -6528,37 +6580,53 @@ fn gat_witness(
     let producer_manifest_path = output_dir.join("producer_manifest.json");
     require_formal_regular_file(&producer_context_path, "producer setup context")?;
     require_formal_regular_file(&producer_manifest_path, "producer manifest")?;
-    if skip_provenance {
-        let _: JsonValue = serde_json::from_slice(&std::fs::read(&producer_context_path)?)
-            .map_err(|error| format!("parse producer setup context: {}", error))?;
-        let _: ExternalProducerManifest =
-            serde_json::from_slice(&std::fs::read(&producer_manifest_path)?)
-                .map_err(|error| format!("parse independent producer manifest: {}", error))?;
-    }
+    let producer_context: JsonValue = serde_json::from_slice(&std::fs::read(&producer_context_path)?)
+        .map_err(|error| format!("parse producer setup context: {}", error))?;
+    let producer_context_ref = producer_context_circuit_ref(&producer_context)?;
+    let producer_manifest: ExternalProducerManifest =
+        serde_json::from_slice(&std::fs::read(&producer_manifest_path)?)
+            .map_err(|error| format!("parse independent producer manifest: {}", error))?;
     let setup_context = load_setup_circuit_ref(&output_dir.join(DEFAULT_GAT_SETUP_CONTEXT))?;
     let settings_path = output_dir.join("settings.json");
     let vk_path = output_dir.join("vk.key");
     require_formal_regular_file(&settings_path, "settings")?;
     require_formal_regular_file(&vk_path, "verification key")?;
-    let circuit_ref = if skip_provenance {
-        None
+    let artifact_path = output_dir.join("artifact_manifest.json");
+    require_formal_regular_file(&artifact_path, "artifact manifest")?;
+    let artifact = ArtifactManifest::load(&artifact_path).map_err(EZKLError::from)?;
+    validate_unbound_artifact(&artifact, false)?;
+    if artifact.dataset != loaded.dataset {
+        return Err("witness dataset and artifact manifest dataset disagree".into());
+    }
+    let setup_circuit_ref = if skip_provenance {
+        setup_context.native.clone()
     } else {
-        let circuit_ref = resolved_circuit_ref(
+        resolved_circuit_ref(
             &loaded,
             get_file_hash(&settings_path)?,
             get_file_hash(&compiled_circuit)?,
             get_file_hash(&vk_path)?,
-        )?;
-        if setup_context.native != circuit_ref {
-            return Err("setup CircuitRef does not match the native setup artifacts".into());
-        }
-        if statement.public_ezkl.circuit.native != circuit_ref {
-            return Err("external statement CircuitRef does not match the setup artifacts".into());
-        }
-        Some(circuit_ref)
+        )?
     };
+    validate_bound_circuit_ref_matches(&setup_circuit_ref, &setup_context, "setup context")?;
+    validate_bound_circuit_ref_matches(&setup_circuit_ref, &artifact.circuit_ref, "artifact manifest")?;
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &statement.public_ezkl.circuit,
+        "external statement",
+    )?;
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &producer_context_ref,
+        "producer context",
+    )?;
+    validate_bound_circuit_ref_matches(
+        &setup_circuit_ref,
+        &producer_manifest.circuit_ref,
+        "producer manifest",
+    )?;
     let mut bound_spec = loaded.spec.clone();
-    bound_spec.circuit_ref = circuit_ref;
+    bound_spec.circuit_ref = Some(setup_circuit_ref);
     bound_spec.validate().map_err(EZKLError::from)?;
     validate_statement_against_loaded(&statement, &bound_spec)?;
     if !skip_provenance {
@@ -6571,6 +6639,12 @@ fn gat_witness(
             &statement,
             &setup_context,
         )?;
+    }
+    if check_only {
+        return Ok(format!(
+            "validated native Setup CircuitRef binding for {} (provenance_checks_disabled={}); witness construction skipped",
+            dataset, skip_provenance
+        ));
     }
     let mut circuit = GraphCircuit::load(compiled_circuit)?;
     let native_gat_rounding = assert_native_gat_identity(&circuit, &loaded.spec)?;
@@ -8356,7 +8430,7 @@ pub(crate) fn verify_with_formal_inputs(
                     .into(),
             );
         }
-        if (!skip_provenance && statement.public_ezkl.circuit != artifact.circuit_ref)
+        if statement.public_ezkl.circuit != artifact.circuit_ref
             || statement.dataset != artifact.dataset
             || statement.quant_cfg_id != artifact.quant_cfg_id
             || statement.static_table_id != artifact.static_tables_id
@@ -8378,11 +8452,36 @@ pub(crate) fn verify_with_formal_inputs(
         let artifact_root = artifact_manifest_path
             .parent()
             .ok_or_else(|| "artifact manifest has no parent directory".to_string())?;
+        let setup_context =
+            load_setup_circuit_ref(&artifact_root.join(DEFAULT_GAT_SETUP_CONTEXT))?;
         let producer_context_path = artifact_root.join("producer_context.json");
         let producer_manifest_path = artifact_root.join("producer_manifest.json");
+        require_formal_regular_file(&producer_context_path, "producer setup context")?;
+        require_formal_regular_file(&producer_manifest_path, "producer manifest")?;
+        let producer_context: JsonValue =
+            serde_json::from_slice(&std::fs::read(&producer_context_path)?)
+                .map_err(|error| format!("parse producer setup context: {}", error))?;
+        let producer_context_ref = producer_context_circuit_ref(&producer_context)?;
+        let producer_manifest: ExternalProducerManifest =
+            serde_json::from_slice(&std::fs::read(&producer_manifest_path)?)
+                .map_err(|error| format!("parse independent producer manifest: {}", error))?;
+        validate_bound_circuit_ref_matches(
+            &artifact.circuit_ref.native,
+            &setup_context,
+            "setup context",
+        )?;
+        validate_bound_circuit_ref_matches(
+            &artifact.circuit_ref.native,
+            &producer_context_ref,
+            "producer context",
+        )?;
+        validate_bound_circuit_ref_matches(
+            &artifact.circuit_ref.native,
+            &producer_manifest.circuit_ref,
+            "producer manifest",
+        )?;
+        let compiled_path = artifact_root.join("compiled.circuit");
         if !skip_provenance {
-            require_formal_regular_file(&producer_context_path, "producer setup context")?;
-            require_formal_regular_file(&producer_manifest_path, "producer manifest")?;
             if artifact.producer_manifest_sha256 != get_file_hash(&producer_manifest_path)? {
                 return Err("artifact producer manifest digest does not match producer file".into());
             }
@@ -8393,10 +8492,6 @@ pub(crate) fn verify_with_formal_inputs(
                 .ok_or_else(|| "artifact manifest has no producer manifest file".to_string())?;
             if producer_record.sha256 != artifact.producer_manifest_sha256 {
                 return Err("artifact producer manifest file/top-level digest mismatch".into());
-            }
-            let setup_context = load_setup_circuit_ref(&artifact_root.join(DEFAULT_GAT_SETUP_CONTEXT))?;
-            if setup_context != artifact.circuit_ref {
-                return Err("producer setup context does not match artifact CircuitRef".into());
             }
             validate_external_producer_manifest_public(
                 &producer_manifest_path,
@@ -8413,7 +8508,6 @@ pub(crate) fn verify_with_formal_inputs(
         let srs_for_identity = srs_path
             .as_ref()
             .ok_or_else(|| "formal verify requires an explicit SRS path".to_string())?;
-        let compiled_path = artifact_root.join("compiled.circuit");
         let artifact_auth_started = Instant::now();
         info!("formal verify stage START name=artifact_bundle_file_auth");
         if !skip_provenance {

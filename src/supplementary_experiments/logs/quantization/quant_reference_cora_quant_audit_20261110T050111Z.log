@@ -1,0 +1,9 @@
+command=/home/pzh/project/src/supplementary_experiments/results/quantization_reference_runner_quant_audit_20261110T050111Z.bin --dataset cora --config /home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/cora_secure.cfg --output-dir /home/pzh/project/src/supplementary_experiments/results --reference-only --output-tag quant_audit_20261110T050111Z
+context_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
+fixed_native_trace=reused_existing_success_artifact
+QUANTIZATION_CONTEXT_BEGIN dataset=cora
+QUANTIZATION_CONTEXT_READY dataset=cora nodes=2708 edges=13264 graphs=1
+QUANTIZATION_FP32_READY dataset=cora rows=2708 width=7
+QUANTIZATION_FP32_ONLY_RESULT_OK dataset=cora rows=2708 graphs=1 output_dim=7 logits=18956 hash=2d1b86f23e450431a1e14304e293fb4d46f45d37e1a64e57bd77112000302b86
+QUANTIZATION_FP32_ONLY_MANIFEST path="/home/pzh/project/src/supplementary_experiments/results/quantization_fp32_manifest_cora_quant_audit_20261110T050111Z.json"
+process_exit_code=0

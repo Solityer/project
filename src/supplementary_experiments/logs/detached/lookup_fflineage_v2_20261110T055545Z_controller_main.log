@@ -1,0 +1,41 @@
+FLAT_FORMAL_ERROR: this formal run id has already been used; refusing to overwrite any prior output
+RUN_START 2026-11-10T06:18:41.338362+00:00 run_id=fflineage_v2_20261110T055545Z pid=1518886
+BINARY /home/pzh/project/src/supplementary_experiments/results/audit/gatzk_supplementary_exp2_ff_lineage_v2_20261110T055545Z.bin sha256=b7978a57abd59a40970d324a77ae880dde8e7ee2b1760ad916e7fa5a4f30d758
+CASE_START 2026-11-10T06:18:41.389625+00:00 1/15 cora/direct_lookup pid=1518886
+FLAT_FORMAL_START 1/15 dataset=cora scheme=direct_lookup pid=1518886
+CASE_RESULT 2026-11-10T06:18:47.919097+00:00 1/15 cora/direct_lookup status=PROVE_FAILED wall=6.477s
+FLAT_FORMAL_RESULT 1/15 dataset=cora scheme=direct_lookup status=PROVE_FAILED wall=6.477s
+CASE_START 2026-11-10T06:18:47.965884+00:00 2/15 cora/multi_column_lookup pid=1518886
+FLAT_FORMAL_START 2/15 dataset=cora scheme=multi_column_lookup pid=1518886
+CASE_RESULT 2026-11-10T06:18:51.900912+00:00 2/15 cora/multi_column_lookup status=PROVE_FAILED wall=3.891s
+FLAT_FORMAL_RESULT 2/15 dataset=cora scheme=multi_column_lookup status=PROVE_FAILED wall=3.891s
+CASE_START 2026-11-10T06:18:51.981738+00:00 3/15 cora/feature_folding pid=1518886
+FLAT_FORMAL_START 3/15 dataset=cora scheme=feature_folding pid=1518886
+CASE_RESULT 2026-11-10T06:18:55.911182+00:00 3/15 cora/feature_folding status=PROVE_FAILED wall=3.884s
+FLAT_FORMAL_RESULT 3/15 dataset=cora scheme=feature_folding status=PROVE_FAILED wall=3.884s
+CASE_START 2026-11-10T06:18:55.993821+00:00 4/15 citeseer/direct_lookup pid=1518886
+FLAT_FORMAL_START 4/15 dataset=citeseer scheme=direct_lookup pid=1518886
+CASE_RESULT 2026-11-10T06:19:05.507069+00:00 4/15 citeseer/direct_lookup status=PROVE_FAILED wall=9.473s
+FLAT_FORMAL_RESULT 4/15 dataset=citeseer scheme=direct_lookup status=PROVE_FAILED wall=9.473s
+CASE_START 2026-11-10T06:19:05.590001+00:00 5/15 citeseer/multi_column_lookup pid=1518886
+FLAT_FORMAL_START 5/15 dataset=citeseer scheme=multi_column_lookup pid=1518886
+CASE_RESULT 2026-11-10T06:19:12.619443+00:00 5/15 citeseer/multi_column_lookup status=PROVE_FAILED wall=6.979s
+FLAT_FORMAL_RESULT 5/15 dataset=citeseer scheme=multi_column_lookup status=PROVE_FAILED wall=6.979s
+CASE_START 2026-11-10T06:19:12.668763+00:00 6/15 citeseer/feature_folding pid=1518886
+FLAT_FORMAL_START 6/15 dataset=citeseer scheme=feature_folding pid=1518886
+CASE_RESULT 2026-11-10T06:19:19.258015+00:00 6/15 citeseer/feature_folding status=PROVE_FAILED wall=6.551s
+FLAT_FORMAL_RESULT 6/15 dataset=citeseer scheme=feature_folding status=PROVE_FAILED wall=6.551s
+CASE_START 2026-11-10T06:19:19.309951+00:00 7/15 pubmed/direct_lookup pid=1518886
+FLAT_FORMAL_START 7/15 dataset=pubmed scheme=direct_lookup pid=1518886
+CASE_RESULT 2026-11-10T06:19:39.054042+00:00 7/15 pubmed/direct_lookup status=PROVE_FAILED wall=19.676s
+FLAT_FORMAL_RESULT 7/15 dataset=pubmed scheme=direct_lookup status=PROVE_FAILED wall=19.676s
+CASE_START 2026-11-10T06:19:39.115706+00:00 8/15 pubmed/multi_column_lookup pid=1518886
+FLAT_FORMAL_START 8/15 dataset=pubmed scheme=multi_column_lookup pid=1518886
+CASE_RESULT 2026-11-10T06:19:50.193636+00:00 8/15 pubmed/multi_column_lookup status=PROVE_FAILED wall=11.006s
+FLAT_FORMAL_RESULT 8/15 dataset=pubmed scheme=multi_column_lookup status=PROVE_FAILED wall=11.006s
+CASE_START 2026-11-10T06:19:50.254145+00:00 9/15 pubmed/feature_folding pid=1518886
+FLAT_FORMAL_START 9/15 dataset=pubmed scheme=feature_folding pid=1518886
+CASE_RESULT 2026-11-10T06:20:01.301504+00:00 9/15 pubmed/feature_folding status=PROVE_FAILED wall=10.989s
+FLAT_FORMAL_RESULT 9/15 dataset=pubmed scheme=feature_folding status=PROVE_FAILED wall=10.989s
+CASE_START 2026-11-10T06:20:01.360208+00:00 10/15 ppi/direct_lookup pid=1518886
+FLAT_FORMAL_START 10/15 dataset=ppi scheme=direct_lookup pid=1518886

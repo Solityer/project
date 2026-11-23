@@ -1,0 +1,31 @@
+{
+  "base_hashes": {
+    "proof_sha256": "96ca0ec05ff3b83ccbd5a2bd0875ff1fc89427267fe4955814f73ba4d0f807bd",
+    "statement_sha256": "323231b91ff9422b36fe30c19de1ca83fdc100b315ea9eef2b1d34ced6ead900",
+    "verify_receipt_sha256": "9e03b995061aeb78cac920e8e4016795afe5195bce9075be882a2f615d989fac"
+  },
+  "binary_path": "runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary",
+  "binary_sha256": "e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909",
+  "classification": "NONFORMAL_VERIFY_ONLY_MUTATIONS",
+  "completed_at_utc": "2026-11-09T09:09:45.965274+00:00",
+  "dataset": "cora",
+  "experiment": "neighborhood",
+  "mutations": [
+    "kzg_witness_byte",
+    "opening_scalar",
+    "scheme_header"
+  ],
+  "protocol_build_manifest_path": "runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/build_manifest.json",
+  "protocol_build_manifest_sha256": "cd42ab25726502e789eca4f59cdb3cc826aa164d2ebb8bad3b25dfafea5b6e83",
+  "schema": "zkgat.supplementary.nonformal_tamper_cell.v1",
+  "scheme": "shared_neighborhood",
+  "srs_id": "cora_formal_srs",
+  "srs_manifest_sha256": "0734f359deac2c145bab22ed3ed40de7310eda95e732de9aa45f66919108fcf3",
+  "srs_path": "/home/pzh/project/artifacts/srs/cora_formal_srs",
+  "status": "SUCCESS",
+  "summary_path": "tests/tamper/neighborhood/cora/shared_neighborhood/test_0001/tamper_validation.json",
+  "summary_sha256": "0ef2e5eb037ca749e0544645d39893060e598e395c50ec3b5248e7c8df31257d",
+  "test_log_path": "logs/negative_validation/neighborhood/cora/shared_neighborhood/test_0001.log",
+  "test_log_sha256": "0da71a3dc88a4877fbe53aa370866ce1c7f347b5ac570d5f12b67c99e4838d9d",
+  "test_path": "tests/tamper/neighborhood/cora/shared_neighborhood/test_0001"
+}

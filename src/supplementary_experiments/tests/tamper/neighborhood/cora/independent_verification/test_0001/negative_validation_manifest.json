@@ -1,0 +1,31 @@
+{
+  "base_hashes": {
+    "proof_sha256": "99c9978596072f3f78d0cfa186d8f0e88a305447f43164a4b0c79449cf4a18e1",
+    "statement_sha256": "0353a6e01cf6fee214ef73dbf1ba52527908d3f3a6d233e576ae2c533b7974da",
+    "verify_receipt_sha256": "f52e523e66b87abe438ba0d023bc15ad629c5effcd70a0ce61f26f3ea04b754a"
+  },
+  "binary_path": "runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary",
+  "binary_sha256": "e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909",
+  "classification": "NONFORMAL_VERIFY_ONLY_MUTATIONS",
+  "completed_at_utc": "2026-11-09T08:45:04.208246+00:00",
+  "dataset": "cora",
+  "experiment": "neighborhood",
+  "mutations": [
+    "kzg_witness_byte",
+    "opening_scalar",
+    "scheme_header"
+  ],
+  "protocol_build_manifest_path": "runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/build_manifest.json",
+  "protocol_build_manifest_sha256": "cd42ab25726502e789eca4f59cdb3cc826aa164d2ebb8bad3b25dfafea5b6e83",
+  "schema": "zkgat.supplementary.nonformal_tamper_cell.v1",
+  "scheme": "independent_verification",
+  "srs_id": "cora_formal_srs",
+  "srs_manifest_sha256": "0734f359deac2c145bab22ed3ed40de7310eda95e732de9aa45f66919108fcf3",
+  "srs_path": "/home/pzh/project/artifacts/srs/cora_formal_srs",
+  "status": "SUCCESS",
+  "summary_path": "tests/tamper/neighborhood/cora/independent_verification/test_0001/tamper_validation.json",
+  "summary_sha256": "a16f17fc62420d43c9e2f5f315d09b06335b08e660c7ba2f61891243dcf04294",
+  "test_log_path": "logs/negative_validation/neighborhood/cora/independent_verification/test_0001.log",
+  "test_log_sha256": "09a575f5b15a7adc9c2182d5164a2e42a0206155e3d7e0b15e45f5026a9db6f1",
+  "test_path": "tests/tamper/neighborhood/cora/independent_verification/test_0001"
+}

@@ -1,0 +1,9 @@
+command=/home/pzh/project/src/supplementary_experiments/results/quantization_reference_runner_quant_audit_20261110T050111Z.bin --dataset pubmed --config /home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/pubmed_secure.cfg --output-dir /home/pzh/project/src/supplementary_experiments/results --reference-only --output-tag quant_audit_20261110T050111Z
+context_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
+fixed_native_trace=reused_existing_success_artifact
+QUANTIZATION_CONTEXT_BEGIN dataset=pubmed
+QUANTIZATION_CONTEXT_READY dataset=pubmed nodes=19717 edges=108365 graphs=1
+QUANTIZATION_FP32_READY dataset=pubmed rows=19717 width=3
+QUANTIZATION_FP32_ONLY_RESULT_OK dataset=pubmed rows=19717 graphs=1 output_dim=3 logits=59151 hash=1bb3acbb60f5576bbe518d8e291616b9d50613a9af38e37494aa3019da61461c
+QUANTIZATION_FP32_ONLY_MANIFEST path="/home/pzh/project/src/supplementary_experiments/results/quantization_fp32_manifest_pubmed_quant_audit_20261110T050111Z.json"
+process_exit_code=0

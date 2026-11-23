@@ -1,0 +1,13 @@
+2026-11-10T05:15:25.467703+00:00 progress_snapshot
+completed_positive_count=6 completed_negative_count=30 failures=0
+current_cell=lookup/ogbn_arxiv/direct_lookup positive_status=PASS wallclock_s=223.739188 receipt_verify_time_ms=18383.198977 wall_minus_internal_s=205.355989
+positive_receipt_sha256=fa275981fea9c96601ca87345c90f15b141c4f48081f95cb0f4baff78089dee4 accepted=True proof_sha256=f5a497366f321684dc7429742fb3309e781dd7b9b8491fee913a6e648f14cd7e statement_sha256=c4b961e48328abee5baeb08b4fa7a321d6741ce397936a080e65fd58c19aec90 srs_manifest_sha256=dd1839c2451739bfc4008444e3cecbcc7daf6ff12bb5c50200457040ff49e050
+active_negative_pid=1480670
+active_negative_command=/home/pzh/project/src/supplementary_experiments/runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary verify --proof /home/pzh/project/src/supplementary_experiments/results/formal/lookup/ogbn_arxiv/direct_lookup/audit_20261110T045748Z_lookup_ogbn_arxiv_direct_lookup_opening_scalar.proof --statement /home/pzh/project/src/supplementary_experiments/results/formal/lookup/ogbn_arxiv/direct_lookup/attempts/attempt_0001/statement.json --srs /home/pzh/project/artifacts/srs/ogbn_arxiv_formal_srs --receipt-out /home/pzh/project/src/supplementary_experiments/results/formal/lookup/ogbn_arxiv/direct_lookup/audit_20261110T045748Z_lookup_ogbn_arxiv_direct_lookup_opening_scalar.verify_receipt.json 
+State:	S (sleeping)
+VmHWM:	 2371072 kB
+VmRSS:	 2371072 kB
+Threads:	20
+rchar: 8058992446
+syscr: 7958
+read_bytes: 0

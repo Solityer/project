@@ -1,0 +1,4 @@
+
+[2026-11-09T07:55:40.665776+00:00] COMMAND ["/home/pzh/project/src/supplementary_experiments/runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary", "verify", "--proof", "/home/pzh/project/src/supplementary_experiments/results/formal/lookup/cora/direct_lookup/attempts/attempt_0003/proof.bin", "--statement", "/home/pzh/project/src/supplementary_experiments/results/formal/lookup/cora/direct_lookup/attempts/attempt_0003/statement.json", "--srs", "/home/pzh/project/artifacts/srs/cora_formal_srs", "--receipt-out", "/home/pzh/project/src/supplementary_experiments/results/formal/lookup/cora/direct_lookup/attempts/attempt_0003/verify_receipt.json"]
+VERIFY_OK
+EXIT_CODE 0

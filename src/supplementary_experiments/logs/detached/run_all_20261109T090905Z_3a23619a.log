@@ -1,0 +1,99 @@
+[2026-11-09T09:09:05.117967+00:00] CONTROLLER_START run_id=run_all_20261109T090905Z_3a23619a pid=1183465
+COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_all.py", "--phase", "all", "--backend", "cuda", "--device", "0"]
+WORKING_DIRECTORY /home/pzh/project/src/supplementary_experiments
+ENV_TMPDIR /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T090905Z_3a23619a/tmp
+ENV_CUDA_CACHE_PATH /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T090905Z_3a23619a/cuda-cache
+ENV_XDG_CACHE_HOME /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T090905Z_3a23619a/xdg-cache
+EXPERIMENT1_BEGIN five full datasets
+[quantization] QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+[quantization] QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+[quantization] QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXPERIMENT1_ALL_FIVE_SUCCESS
+PREPARE_REAL_RESUME_SKIP dataset=cora N=2708 E=13264 G=1
+PREPARE_REAL_RESUME_SKIP dataset=citeseer N=3327 E=12431 G=1
+PREPARE_REAL_RESUME_SKIP dataset=pubmed N=19717 E=108365 G=1
+PREPARE_REAL_RESUME_SKIP dataset=ppi N=56944 E=850576 G=295
+PREPARE_REAL_RESUME_SKIP dataset=ogbn_arxiv N=169343 E=1335586 G=1
+SRS_PREFLIGHT_SUCCESS dataset=cora srs_id=cora_formal_srs manifest_sha256=0734f359deac2c145bab22ed3ed40de7310eda95e732de9aa45f66919108fcf3 domains=4096/32768 required_coefficient_count=65550 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=citeseer srs_id=citeseer_formal_srs manifest_sha256=b9ebe4d4cba8c333c83ab1d31f2c9b328199a2e1dd20153647631a73a7b4839f domains=4096/32768 required_coefficient_count=65550 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=pubmed srs_id=pubmed_formal_srs manifest_sha256=394d6175b21e91196097234a0d32f11f8a0d4429760cc4bf6897ac95a2651655 domains=32768/262144 required_coefficient_count=524302 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=ppi srs_id=ppi_formal_srs manifest_sha256=859f59973e1c917303adc7015eac2472250b58cd5508b59dcba62b00b2419e34 domains=65536/8388608 required_coefficient_count=16777230 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=ogbn_arxiv srs_id=ogbn_arxiv_formal_srs manifest_sha256=dd1839c2451739bfc4008444e3cecbcc7daf6ff12bb5c50200457040ff49e050 domains=262144/16777216 required_coefficient_count=33554446 resources=6
+SCORE_SOURCE_RESUME_SKIP dataset=cora sha256=dde20c1a06cb4e36214f141a4953746ea6a4f7b75617588975c432b100eac51a
+SCORE_SOURCE_RESUME_SKIP dataset=citeseer sha256=e04ced3c263c8a4b3c005884b14b08ebf2d2efbbb5ff20dc2b53a27a58ecfd69
+SCORE_SOURCE_RESUME_SKIP dataset=pubmed sha256=ac03c00d97bf6d358972d3d11c0db35b41ab3d4cdf7ed5237f98578cddd43b52
+SCORE_SOURCE_RESUME_SKIP dataset=ppi sha256=2c8e8a83c69b09b87b840f27ce001eb3f79b16288ce2244670ebc190fcd7be3d
+SCORE_SOURCE_RESUME_SKIP dataset=ogbn_arxiv sha256=efeccfa9b9d92fc31a57972c14c762ed31a699f032d119434d3fd11ec1a5f018
+NONFORMAL_TAMPER_RESUME_SKIP experiment=lookup dataset=cora scheme=direct_lookup test=test_0001
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=cora scheme=direct_lookup proof_sha256=4eb8b559720de58b0b99f426a001a118914309d8442ed96f7e4395e0c9092693
+NONFORMAL_TAMPER_RESUME_SKIP experiment=lookup dataset=cora scheme=multi_column_lookup test=test_0001
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=cora scheme=multi_column_lookup proof_sha256=d6382201a62e6f86673eb1828a10cc7580a9f9e98c913e02c0d118dd9c89a35d
+NONFORMAL_TAMPER_RESUME_SKIP experiment=lookup dataset=cora scheme=feature_folding test=test_0001
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=cora scheme=feature_folding proof_sha256=5b5f6f4c67ef804a15cf2cbf4a2b1995d14b8c9972e14a9a5b4c2dfb6dd7688a
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=citeseer scheme=direct_lookup proof_sha256=52fcea87cf9d54a548c84a7dea65adc62df4e5570601ef56ee697159094802f3
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=citeseer scheme=multi_column_lookup proof_sha256=3dba134da923c87553ab18cf8978d609ca25f4c69c262917c12743444719739a
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=citeseer scheme=feature_folding proof_sha256=d87167e90ac34c083f70abde8cda3e45e000aa84f2b52594ebbd2dbee469d6ce
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=pubmed scheme=direct_lookup proof_sha256=c8ca8a43f4008b3d6bbc6bac519ae12a16a5c5b7353d51779f584571ad57ed8e
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=pubmed scheme=multi_column_lookup proof_sha256=193dacc9596d3e53ecebcbc827d1d41657e88eec1b7873e29de68754ac871ba3
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=pubmed scheme=feature_folding proof_sha256=8e8afda96503c9c68e8ced8199642d3b3f4b2e4620a16325ba7862ea9d45dfc2
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=ppi scheme=direct_lookup proof_sha256=28eb5a8694739999910fa7e0b95f5babbb714b8dfa6e3a47e70217fe504e661b
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=ppi scheme=multi_column_lookup proof_sha256=45d0ac7d9486d7696f1b808e2c62b0532397a0d661033cc77999bbc8bb460109
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=ppi scheme=feature_folding proof_sha256=6dc15a6b6732b2900ea960feb4a93784e0034fc0886a73462c3212edeb3365c4
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=ogbn_arxiv scheme=direct_lookup proof_sha256=f5a497366f321684dc7429742fb3309e781dd7b9b8491fee913a6e648f14cd7e
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=ogbn_arxiv scheme=multi_column_lookup proof_sha256=bc33875c7386d68b6e6778957ed924779543a18a470df72531a06412f8a05809
+FORMAL_CELL_RESUME_SKIP experiment=lookup dataset=ogbn_arxiv scheme=feature_folding proof_sha256=b2e4370cd2c4c0aa20baa282e9e048bff10a18becd9e365d70f2e84827be6316
+NONFORMAL_TAMPER_RESUME_SKIP experiment=neighborhood dataset=cora scheme=independent_verification test=test_0001
+FORMAL_CELL_RESUME_SKIP experiment=neighborhood dataset=cora scheme=independent_verification proof_sha256=99c9978596072f3f78d0cfa186d8f0e88a305447f43164a4b0c79449cf4a18e1
+FORMAL_CELL_START experiment=neighborhood dataset=cora scheme=independent_batched_kzg attempt=attempt_0002
+[verify:cora:independent_batched_kzg] VERIFY_OK
+NONFORMAL_TAMPER_BEGIN experiment=neighborhood dataset=cora scheme=independent_batched_kzg test=test_0001
+[tamper:neighborhood:independent_batched_kzg] NONFORMAL_TAMPER_VALIDATION_OK mutations=3 scheme=independent_batched_kzg
+NONFORMAL_TAMPER_SUCCESS experiment=neighborhood dataset=cora scheme=independent_batched_kzg mutations=3
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=cora scheme=independent_batched_kzg graph_count=1 proof_size_bytes=10768 commit=0.343453s prove=0.776413s verify=0.075192s
+FORMAL_CELL_START experiment=neighborhood dataset=cora scheme=shared_neighborhood attempt=attempt_0001
+[verify:cora:shared_neighborhood] VERIFY_OK
+NONFORMAL_TAMPER_BEGIN experiment=neighborhood dataset=cora scheme=shared_neighborhood test=test_0001
+[tamper:neighborhood:shared_neighborhood] NONFORMAL_TAMPER_VALIDATION_OK mutations=3 scheme=shared_neighborhood
+NONFORMAL_TAMPER_SUCCESS experiment=neighborhood dataset=cora scheme=shared_neighborhood mutations=3
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=cora scheme=shared_neighborhood graph_count=1 proof_size_bytes=6723 commit=0.202872s prove=0.805207s verify=0.054338s
+FORMAL_CELL_START experiment=neighborhood dataset=citeseer scheme=independent_verification attempt=attempt_0001
+[verify:citeseer:independent_verification] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=citeseer scheme=independent_verification graph_count=1 proof_size_bytes=10820 commit=0.367364s prove=1.023856s verify=0.071071s
+FORMAL_CELL_START experiment=neighborhood dataset=citeseer scheme=independent_batched_kzg attempt=attempt_0001
+[verify:citeseer:independent_batched_kzg] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=citeseer scheme=independent_batched_kzg graph_count=1 proof_size_bytes=10772 commit=0.325979s prove=0.734323s verify=0.077754s
+FORMAL_CELL_START experiment=neighborhood dataset=citeseer scheme=shared_neighborhood attempt=attempt_0001
+[verify:citeseer:shared_neighborhood] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=citeseer scheme=shared_neighborhood graph_count=1 proof_size_bytes=6727 commit=0.218213s prove=0.493376s verify=0.056395s
+FORMAL_CELL_START experiment=neighborhood dataset=pubmed scheme=independent_verification attempt=attempt_0001
+[verify:pubmed:independent_verification] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=pubmed scheme=independent_verification graph_count=1 proof_size_bytes=10818 commit=1.004973s prove=2.948031s verify=0.290505s
+FORMAL_CELL_START experiment=neighborhood dataset=pubmed scheme=independent_batched_kzg attempt=attempt_0001
+[verify:pubmed:independent_batched_kzg] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=pubmed scheme=independent_batched_kzg graph_count=1 proof_size_bytes=10770 commit=0.857441s prove=2.817462s verify=0.289891s
+FORMAL_CELL_START experiment=neighborhood dataset=pubmed scheme=shared_neighborhood attempt=attempt_0001
+[verify:pubmed:shared_neighborhood] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=pubmed scheme=shared_neighborhood graph_count=1 proof_size_bytes=6725 commit=0.523687s prove=1.642800s verify=0.248548s
+FORMAL_CELL_START experiment=neighborhood dataset=ppi scheme=independent_verification attempt=attempt_0001
+[verify:ppi:independent_verification] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=ppi scheme=independent_verification graph_count=295 proof_size_bytes=10815 commit=14.127877s prove=97.276307s verify=4.380733s
+FORMAL_CELL_START experiment=neighborhood dataset=ppi scheme=independent_batched_kzg attempt=attempt_0001
+[verify:ppi:independent_batched_kzg] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=ppi scheme=independent_batched_kzg graph_count=295 proof_size_bytes=10767 commit=14.425918s prove=100.792343s verify=3.502391s
+FORMAL_CELL_START experiment=neighborhood dataset=ppi scheme=shared_neighborhood attempt=attempt_0001
+[verify:ppi:shared_neighborhood] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=ppi scheme=shared_neighborhood graph_count=295 proof_size_bytes=6722 commit=8.085065s prove=49.275006s verify=2.820818s
+FORMAL_CELL_START experiment=neighborhood dataset=ogbn_arxiv scheme=independent_verification attempt=attempt_0001
+[verify:ogbn_arxiv:independent_verification] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=ogbn_arxiv scheme=independent_verification graph_count=1 proof_size_bytes=10822 commit=27.053917s prove=213.943528s verify=8.590236s
+FORMAL_CELL_START experiment=neighborhood dataset=ogbn_arxiv scheme=independent_batched_kzg attempt=attempt_0001
+[verify:ogbn_arxiv:independent_batched_kzg] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=ogbn_arxiv scheme=independent_batched_kzg graph_count=1 proof_size_bytes=10774 commit=26.221724s prove=189.992263s verify=6.772373s
+FORMAL_CELL_START experiment=neighborhood dataset=ogbn_arxiv scheme=shared_neighborhood attempt=attempt_0001
+[verify:ogbn_arxiv:shared_neighborhood] VERIFY_OK
+FORMAL_CELL_SUCCESS experiment=neighborhood dataset=ogbn_arxiv scheme=shared_neighborhood graph_count=1 proof_size_bytes=6729 commit=15.405665s prove=113.116608s verify=6.086978s
+RUN_ALL_SUCCESS phase=all
+[2026-11-09T09:59:21.938413+00:00] CONTROLLER_FINISH exit_code=0

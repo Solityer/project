@@ -536,6 +536,9 @@ pub enum Commands {
         /// Request the official GPU path. Missing GPU backend/device fails closed.
         #[arg(long, action = clap::ArgAction::SetTrue)]
         gpu: bool,
+        /// Validate the real Setup/statement/artifact identity and exit before constructing a witness.
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        check_only: bool,
     },
 
     /// Generate the formal CLI contract from the Rust adapter.

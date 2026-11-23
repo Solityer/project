@@ -1,0 +1,54 @@
+
+[2026-11-09T06:51:06.676381+00:00] COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_quantization.py", "--dataset", "all"]
+QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXIT_CODE 0
+
+[2026-11-09T06:52:31.806217+00:00] COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_quantization.py", "--dataset", "all"]
+QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXIT_CODE 0
+
+[2026-11-09T07:08:37.590220+00:00] COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_quantization.py", "--dataset", "all"]
+QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXIT_CODE 0
+
+[2026-11-09T07:55:03.078561+00:00] COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_quantization.py", "--dataset", "all"]
+QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXIT_CODE 0
+
+[2026-11-09T09:05:58.351774+00:00] COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_quantization.py", "--dataset", "all"]
+QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXIT_CODE 0
+
+[2026-11-09T09:09:05.209680+00:00] COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_quantization.py", "--dataset", "all"]
+QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXIT_CODE 0

@@ -1,0 +1,28 @@
+[2026-11-09T07:08:37.536941+00:00] CONTROLLER_START run_id=run_all_20261109T070837Z_b8919c6e pid=1114061
+COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_all.py", "--phase", "all", "--backend", "cuda", "--device", "0"]
+WORKING_DIRECTORY /home/pzh/project/src/supplementary_experiments
+ENV_TMPDIR /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T070837Z_b8919c6e/tmp
+ENV_CUDA_CACHE_PATH /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T070837Z_b8919c6e/cuda-cache
+ENV_XDG_CACHE_HOME /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T070837Z_b8919c6e/xdg-cache
+EXPERIMENT1_BEGIN five full datasets
+[quantization] QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+[quantization] QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+[quantization] QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXPERIMENT1_ALL_FIVE_SUCCESS
+PREPARE_REAL_RESUME_SKIP dataset=cora N=2708 E=13264 G=1
+PREPARE_REAL_RESUME_SKIP dataset=citeseer N=3327 E=12431 G=1
+PREPARE_REAL_RESUME_SKIP dataset=pubmed N=19717 E=108365 G=1
+PREPARE_REAL_RESUME_SKIP dataset=ppi N=56944 E=850576 G=295
+PREPARE_REAL_RESUME_SKIP dataset=ogbn_arxiv N=169343 E=1335586 G=1
+SRS_PREFLIGHT_SUCCESS dataset=cora srs_id=cora_formal_srs manifest_sha256=0734f359deac2c145bab22ed3ed40de7310eda95e732de9aa45f66919108fcf3 domains=4096/32768 required_coefficient_count=65550 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=citeseer srs_id=citeseer_formal_srs manifest_sha256=b9ebe4d4cba8c333c83ab1d31f2c9b328199a2e1dd20153647631a73a7b4839f domains=4096/32768 required_coefficient_count=65550 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=pubmed srs_id=pubmed_formal_srs manifest_sha256=394d6175b21e91196097234a0d32f11f8a0d4429760cc4bf6897ac95a2651655 domains=32768/262144 required_coefficient_count=524302 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=ppi srs_id=ppi_formal_srs manifest_sha256=859f59973e1c917303adc7015eac2472250b58cd5508b59dcba62b00b2419e34 domains=65536/8388608 required_coefficient_count=16777230 resources=6
+SRS_PREFLIGHT_SUCCESS dataset=ogbn_arxiv srs_id=ogbn_arxiv_formal_srs manifest_sha256=dd1839c2451739bfc4008444e3cecbcc7daf6ff12bb5c50200457040ff49e050 domains=262144/16777216 required_coefficient_count=33554446 resources=6
+FORMAL_CELL_START experiment=lookup dataset=cora scheme=direct_lookup attempt=attempt_0002
+[prove:cora:direct_lookup] ERROR: canonical score source does not contain the complete H-prime, e_src, and topology arrays
+RUN_ALL_ERROR cora/lookup/direct_lookup: Prove failed (2); see /home/pzh/project/src/supplementary_experiments/logs/formal/lookup/cora/direct_lookup/attempt_0002_prove.log
+[2026-11-09T07:09:03.611487+00:00] CONTROLLER_FINISH exit_code=1

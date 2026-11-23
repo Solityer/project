@@ -1,0 +1,37 @@
+{
+  "child_cmdline": "/usr/bin/python3 -u /home/pzh/project/src/supplementary_experiments/tests/detached_marker_job.py --marker /home/pzh/project/src/supplementary_experiments/tests/detached_smoke/detached_smoke_20261109T044457Z_6663c1d5/marker.json --delay 4.0",
+  "child_cmdline_sha256": "21b518b25b64c85d57ad23b308820b6c11456282da76035dcc7382be9830d8f5",
+  "child_pid": 311578,
+  "child_return_code": 0,
+  "child_start_ticks": "164262995",
+  "classification": "NONFORMAL_DETACHMENT_SMOKE_ONLY",
+  "command": [
+    "/usr/bin/python3",
+    "-u",
+    "/home/pzh/project/src/supplementary_experiments/tests/detached_marker_job.py",
+    "--marker",
+    "/home/pzh/project/src/supplementary_experiments/tests/detached_smoke/detached_smoke_20261109T044457Z_6663c1d5/marker.json",
+    "--delay",
+    "4.0"
+  ],
+  "command_display": "/usr/bin/python3 -u /home/pzh/project/src/supplementary_experiments/tests/detached_marker_job.py --marker /home/pzh/project/src/supplementary_experiments/tests/detached_smoke/detached_smoke_20261109T044457Z_6663c1d5/marker.json --delay 4.0",
+  "controller_cmdline": "/usr/bin/python3 -u /home/pzh/project/src/supplementary_experiments/scripts/launch_all.py __controller --request /home/pzh/project/src/supplementary_experiments/runtime/launcher/requests/detached_smoke_20261109T044457Z_6663c1d5.json",
+  "controller_cmdline_sha256": "bae8b0517e956336d5240a9b3af20c860265ef8aebd6b0dc7942761d37363d08",
+  "controller_pid": 311577,
+  "controller_start_ticks": "164262990",
+  "finished_at_utc": "2026-11-09T04:45:01.661544+00:00",
+  "format": "zkgat_supplementary_detached_run_v1",
+  "log_path": "/home/pzh/project/src/supplementary_experiments/logs/detached/detached_smoke_20261109T044457Z_6663c1d5.log",
+  "request_path": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/requests/detached_smoke_20261109T044457Z_6663c1d5.json",
+  "resume_parameters": {
+    "delay_seconds": 4.0,
+    "marker_path": "/home/pzh/project/src/supplementary_experiments/tests/detached_smoke/detached_smoke_20261109T044457Z_6663c1d5/marker.json",
+    "smoke_only": true
+  },
+  "run_id": "detached_smoke_20261109T044457Z_6663c1d5",
+  "run_lock_path": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/detached_smoke.lock",
+  "run_root": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/detached_smoke_20261109T044457Z_6663c1d5",
+  "started_at_utc": "2026-11-09T04:44:57.630007+00:00",
+  "state_path": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/detached_smoke_state.json",
+  "status": "SUCCEEDED"
+}

@@ -1,0 +1,27 @@
+{
+  "format": "zkgat_supplementary_nonformal_tamper_validation_v1",
+  "classification": "NONFORMAL_VERIFY_ONLY_MUTATIONS",
+  "experiment": "neighborhood",
+  "scheme": "shared_neighborhood",
+  "dataset": "cora",
+  "base_proof_sha256": "96ca0ec05ff3b83ccbd5a2bd0875ff1fc89427267fe4955814f73ba4d0f807bd",
+  "base_statement_sha256": "323231b91ff9422b36fe30c19de1ca83fdc100b315ea9eef2b1d34ced6ead900",
+  "base_independent_verify_receipt": "/home/pzh/project/src/supplementary_experiments/results/formal/neighborhood/cora/shared_neighborhood/attempts/attempt_0001/verify_receipt.json",
+  "results": [
+    {
+      "mutation": "opening_scalar",
+      "status": "rejected",
+      "reason": "ERROR: supplementary native independent verifier rejected the proof"
+    },
+    {
+      "mutation": "kzg_witness_byte",
+      "status": "rejected",
+      "reason": "ERROR: failed to deserialize G1 point"
+    },
+    {
+      "mutation": "scheme_header",
+      "status": "rejected",
+      "reason": "ERROR: supplementary proof envelope does not match the exact statement/scheme/inventory digests"
+    }
+  ]
+}

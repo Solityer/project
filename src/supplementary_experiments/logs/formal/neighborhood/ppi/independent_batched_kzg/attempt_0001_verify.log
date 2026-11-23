@@ -1,0 +1,4 @@
+
+[2026-11-09T09:21:02.702762+00:00] COMMAND ["/home/pzh/project/src/supplementary_experiments/runtime/protocol_build/4b670f46017d59b7b8f815147e61a5920a229a2edabf744705f857cd0025fc34/gatzk_supplementary", "verify", "--proof", "/home/pzh/project/src/supplementary_experiments/results/formal/neighborhood/ppi/independent_batched_kzg/attempts/attempt_0001/proof.bin", "--statement", "/home/pzh/project/src/supplementary_experiments/results/formal/neighborhood/ppi/independent_batched_kzg/attempts/attempt_0001/statement.json", "--srs", "/home/pzh/project/artifacts/srs/ppi_formal_srs", "--receipt-out", "/home/pzh/project/src/supplementary_experiments/results/formal/neighborhood/ppi/independent_batched_kzg/attempts/attempt_0001/verify_receipt.json"]
+VERIFY_OK
+EXIT_CODE 0

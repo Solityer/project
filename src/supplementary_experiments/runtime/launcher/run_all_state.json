@@ -1,0 +1,40 @@
+{
+  "child_cmdline": "",
+  "child_cmdline_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "child_pid": 1183466,
+  "child_return_code": 0,
+  "child_start_ticks": "165847743",
+  "classification": "FORMAL_SERIAL_RUN",
+  "command": [
+    "/usr/bin/python3",
+    "-u",
+    "/home/pzh/project/src/supplementary_experiments/quantization/run_all.py",
+    "--phase",
+    "all",
+    "--backend",
+    "cuda",
+    "--device",
+    "0"
+  ],
+  "command_display": "/usr/bin/python3 -u /home/pzh/project/src/supplementary_experiments/quantization/run_all.py --phase all --backend cuda --device 0",
+  "controller_cmdline": "/usr/bin/python3 -u /home/pzh/project/src/supplementary_experiments/scripts/launch_all.py __controller --request /home/pzh/project/src/supplementary_experiments/runtime/launcher/requests/run_all_20261109T090905Z_3a23619a.json",
+  "controller_cmdline_sha256": "763b95424fba3a24b2a8e90615d4d471474f5cd65aa44a731c6aafe537236ad6",
+  "controller_pid": 1183465,
+  "controller_start_ticks": "165847739",
+  "finished_at_utc": "2026-11-09T09:59:21.931813+00:00",
+  "format": "zkgat_supplementary_detached_run_v1",
+  "log_path": "/home/pzh/project/src/supplementary_experiments/logs/detached/run_all_20261109T090905Z_3a23619a.log",
+  "request_path": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/requests/run_all_20261109T090905Z_3a23619a.json",
+  "resume_parameters": {
+    "backend": "cuda",
+    "device": 0,
+    "phase": "all",
+    "resume_policy": "orchestrator-owned; launcher never clears results"
+  },
+  "run_id": "run_all_20261109T090905Z_3a23619a",
+  "run_lock_path": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all.lock",
+  "run_root": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T090905Z_3a23619a",
+  "started_at_utc": "2026-11-09T09:09:05.111138+00:00",
+  "state_path": "/home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_state.json",
+  "status": "SUCCEEDED"
+}

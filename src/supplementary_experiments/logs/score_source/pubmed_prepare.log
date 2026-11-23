@@ -1,0 +1,4 @@
+
+[2026-11-09T07:55:13.455451+00:00] COMMAND ["/home/pzh/project/src/supplementary_experiments/runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary", "prepare-score-source", "--dataset", "pubmed", "--config", "/home/pzh/project/src/supplementary_experiments/results/inputs/pubmed/prepare_real.cfg", "--real-input", "/home/pzh/project/src/supplementary_experiments/results/inputs/pubmed/real_input.bin", "--real-input-metadata", "/home/pzh/project/src/supplementary_experiments/results/inputs/pubmed/metadata.json", "--output", "/home/pzh/project/src/supplementary_experiments/results/inputs/pubmed/canonical_score_source.bin", "--receipt-out", "/home/pzh/project/src/supplementary_experiments/results/inputs/pubmed/canonical_score_source.json"]
+SCORE_SOURCE_OK
+EXIT_CODE 0

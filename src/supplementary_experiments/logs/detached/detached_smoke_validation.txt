@@ -1,0 +1,14 @@
+classification: NONFORMAL_DETACHMENT_SMOKE_ONLY
+syntax_check: python3 -m py_compile scripts/launch_all.py tests/detached_marker_job.py (exit 0)
+production_runner_contract: quantization/run_all.py --phase {all,lookup,neighborhood,quantization,prepare-inputs} --backend cuda --device DEVICE (confirmed with --help); no explicit resume flag, orchestrator owns skip-success behavior
+production_command_shape: python3 -u /home/pzh/project/src/supplementary_experiments/quantization/run_all.py --phase all --backend cuda --device 0
+launch_command: python3 scripts/launch_all.py smoke --delay 4
+launch_returned: immediately with controller_pid=311577; a separate status call reported controller and marker child alive with matching /proc command fingerprints
+post_return_check: after a separate 5-second wait, marker appeared; controller state was SUCCEEDED with child_return_code=0
+run_id: detached_smoke_20261109T044457Z_6663c1d5
+marker: tests/detached_smoke/detached_smoke_20261109T044457Z_6663c1d5/marker.json
+controller_log: logs/detached/detached_smoke_20261109T044457Z_6663c1d5.log
+run_lock: runtime/launcher/detached_smoke.lock
+request_record: runtime/launcher/requests/detached_smoke_20261109T044457Z_6663c1d5.json
+controller_and_child_cwd: src/supplementary_experiments
+formal_orchestrator: not launched

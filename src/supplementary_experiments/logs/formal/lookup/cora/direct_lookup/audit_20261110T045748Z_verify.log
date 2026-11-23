@@ -1,0 +1,10 @@
+
+[2026-11-10T05:08:46.031311+00:00] FRESH_INDEPENDENT_VERIFY
+COMMAND ["/home/pzh/project/src/supplementary_experiments/runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary", "verify", "--proof", "/home/pzh/project/src/supplementary_experiments/results/formal/lookup/cora/direct_lookup/attempts/attempt_0003/proof.bin", "--statement", "/home/pzh/project/src/supplementary_experiments/results/formal/lookup/cora/direct_lookup/attempts/attempt_0003/statement.json", "--srs", "/home/pzh/project/artifacts/srs/cora_formal_srs", "--receipt-out", "/home/pzh/project/src/supplementary_experiments/results/formal/lookup/cora/direct_lookup/audit_20261110T045748Z_verify.json"]
+ELAPSED_SECONDS 3.023293890
+EXIT_CODE 0
+STDOUT_BEGIN
+VERIFY_OK
+STDOUT_END
+STDERR_BEGIN
+STDERR_END

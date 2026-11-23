@@ -1,0 +1,17 @@
+RUN_TAG 20261110T045748Z
+ATTEMPT preflight_attempt1
+COMMAND PYTHONDONTWRITEBYTECODE=1 python3 -B /home/pzh/project/src/supplementary_experiments/results/verification_audit_20261110T045748Z.py
+STARTED 2026-11-10T04:58:02Z
+STOPPED 2026-11-10T04:58:34Z
+EXIT_CODE 130
+STAGE read-only preflight; hashing SRS assets repeatedly for each cell
+OUTCOME intentionally interrupted before any historical snapshot, audit JSON/CSV, fresh Verify, or negative Verify output was written; no formal cell artifacts were modified
+TRACEBACK
+Traceback (most recent call last):
+  File "/home/pzh/project/src/supplementary_experiments/results/verification_audit_20261110T045748Z.py", line 722, in <module>
+    sys.exit(main())
+  File "/home/pzh/project/src/supplementary_experiments/results/verification_audit_20261110T045748Z.py", line 564, in main
+    rows, preflight_details = preflight()
+  File "/home/pzh/project/src/supplementary_experiments/results/verification_audit_20261110T045748Z.py", line 217, in preflight
+    asset_sha = sha256(asset_path)
+KeyboardInterrupt

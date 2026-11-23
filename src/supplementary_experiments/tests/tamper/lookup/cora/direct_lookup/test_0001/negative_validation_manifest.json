@@ -1,0 +1,33 @@
+{
+  "base_hashes": {
+    "proof_sha256": "4eb8b559720de58b0b99f426a001a118914309d8442ed96f7e4395e0c9092693",
+    "statement_sha256": "0f00d65cf122ce0349fafbc73027c8d329867498a745b23ed190e9d82502ce82",
+    "verify_receipt_sha256": "e8edf5f3bf4580dee97644315c12c48a451aa158e3c9b574274eb7c0d6d2bc9c"
+  },
+  "binary_path": "runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/gatzk_supplementary",
+  "binary_sha256": "e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909",
+  "classification": "NONFORMAL_VERIFY_ONLY_MUTATIONS",
+  "completed_at_utc": "2026-11-09T07:55:55.211721+00:00",
+  "dataset": "cora",
+  "experiment": "lookup",
+  "mutations": [
+    "kzg_witness_byte",
+    "opening_scalar",
+    "scheme_header",
+    "source_score_evaluation",
+    "source_score_hash"
+  ],
+  "protocol_build_manifest_path": "runtime/protocol_build/e026c7ea183ec54d09305e7e29a0d33fb496cd85745aab9aaf349d7a3f4bc909/build_manifest.json",
+  "protocol_build_manifest_sha256": "cd42ab25726502e789eca4f59cdb3cc826aa164d2ebb8bad3b25dfafea5b6e83",
+  "schema": "zkgat.supplementary.nonformal_tamper_cell.v1",
+  "scheme": "direct_lookup",
+  "srs_id": "cora_formal_srs",
+  "srs_manifest_sha256": "0734f359deac2c145bab22ed3ed40de7310eda95e732de9aa45f66919108fcf3",
+  "srs_path": "/home/pzh/project/artifacts/srs/cora_formal_srs",
+  "status": "SUCCESS",
+  "summary_path": "tests/tamper/lookup/cora/direct_lookup/test_0001/tamper_validation.json",
+  "summary_sha256": "2344ae7f39237b7ad363d2f6f78821baef6b9f452cc382b71a26b060357564ca",
+  "test_log_path": "logs/negative_validation/lookup/cora/direct_lookup/test_0001.log",
+  "test_log_sha256": "52802dd3ed7382cb7b8de63e705436863a70b3e95ac5930240606cfdbc2289d1",
+  "test_path": "tests/tamper/lookup/cora/direct_lookup/test_0001"
+}

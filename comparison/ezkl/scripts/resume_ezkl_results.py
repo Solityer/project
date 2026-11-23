@@ -680,21 +680,255 @@ def ogbn_commands(binary: Path, output_root: Path, output: Path) -> dict[str, li
     }
 
 
+_STATEMENT_CIRCUIT_REF_PREFIX_BYTES = 64 * 1024
+
+
+def statement_circuit_ref(path: Path) -> dict[str, Any]:
+    """Read only the bounded public_ezkl.circuit metadata prefix from a statement."""
+    if not regular_file(path):
+        raise RecoveryError(f"OGBN statement is missing or unsafe: {path}")
+    try:
+        with path.open("rb") as stream:
+            prefix = stream.read(_STATEMENT_CIRCUIT_REF_PREFIX_BYTES)
+        text = prefix.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RecoveryError(f"cannot read bounded OGBN statement metadata from {path}: {exc}") from exc
+    decoder = json.JSONDecoder()
+
+    def whitespace(position: int) -> int:
+        while position < len(text) and text[position].isspace():
+            position += 1
+        return position
+
+    def object_key(position: int) -> tuple[str, int]:
+        position = whitespace(position)
+        key, position = decoder.raw_decode(text, position)
+        if not isinstance(key, str):
+            raise RecoveryError(f"OGBN statement metadata has a non-string object key: {path}")
+        position = whitespace(position)
+        if position >= len(text) or text[position] != ":":
+            raise RecoveryError(f"OGBN statement metadata has a malformed object member: {path}")
+        return key, whitespace(position + 1)
+
+    def after_value(position: int) -> int:
+        position = whitespace(position)
+        if position < len(text) and text[position] == ",":
+            return whitespace(position + 1)
+        return position
+
+    try:
+        position = whitespace(0)
+        if position >= len(text) or text[position] != "{":
+            raise RecoveryError(f"OGBN statement metadata is not a JSON object: {path}")
+        position += 1
+        while True:
+            position = whitespace(position)
+            if position >= len(text) or text[position] == "}":
+                break
+            key, value_position = object_key(position)
+            if key == "public_ezkl":
+                if value_position >= len(text) or text[value_position] != "{":
+                    raise RecoveryError(f"OGBN statement public_ezkl metadata is not an object: {path}")
+                nested = value_position + 1
+                while True:
+                    nested = whitespace(nested)
+                    if nested >= len(text) or text[nested] == "}":
+                        break
+                    nested_key, nested_value = object_key(nested)
+                    value, end = decoder.raw_decode(text, nested_value)
+                    if nested_key == "circuit":
+                        if not isinstance(value, dict):
+                            raise RecoveryError(f"OGBN statement public_ezkl.circuit is not an object: {path}")
+                        return value
+                    nested = after_value(end)
+                    if nested < len(text) and text[nested] == "}":
+                        break
+                    if nested >= len(text):
+                        break
+                raise RecoveryError(f"OGBN statement public_ezkl has no bounded circuit reference: {path}")
+            _value, end = decoder.raw_decode(text, value_position)
+            position = after_value(end)
+            if position < len(text) and text[position] == "}":
+                break
+    except json.JSONDecodeError as exc:
+        raise RecoveryError(
+            f"OGBN statement public_ezkl.circuit metadata was not found in the first "
+            f"{_STATEMENT_CIRCUIT_REF_PREFIX_BYTES} bytes: {path}"
+        ) from exc
+    raise RecoveryError(
+        f"OGBN statement has no top-level public_ezkl.circuit reference in the first "
+        f"{_STATEMENT_CIRCUIT_REF_PREFIX_BYTES} bytes: {path}"
+    )
+
+
+def validate_resume_circuit_refs(output: Path) -> None:
+    setup_ref = load_json(output / "circuit_ref.json", "OGBN Setup circuit reference")
+    producer_context = load_json(output / "producer_context.json", "OGBN Setup producer context")
+    statement_ref = statement_circuit_ref(output / "statement.json")
+    producer = load_json(output / "producer_manifest.json", "OGBN producer manifest")
+    artifact = load_json(output / "artifact_manifest.json", "OGBN final artifact manifest")
+    refs = {
+        "Setup": setup_ref,
+        "Statement": statement_ref,
+        "Producer": producer.get("circuit_ref"),
+        "Artifact": artifact.get("circuit_ref"),
+    }
+    if any(not isinstance(value, dict) for value in refs.values()):
+        raise RecoveryError("OGBN Setup/Statement/Producer/Artifact CircuitRef metadata is incomplete")
+    if any(value != setup_ref for value in refs.values()):
+        raise RecoveryError("OGBN Setup/Statement/Producer/Artifact CircuitRef metadata differs")
+    if (
+        set(setup_ref) != {
+            "compiled_circuit_digest", "compiled_circuit_id", "ezkl_security_profile_id",
+            "model_graph_digest", "model_graph_id", "relation_id", "settings_digest",
+            "settings_id", "vk_digest", "vk_id",
+        }
+        or producer_context.get("dataset") != DATASET
+        or producer_context.get("circuit") != setup_ref
+        or producer_context.get("relation_id") != setup_ref.get("relation_id")
+        or producer_context.get("ezkl_security_profile_id") != setup_ref.get("ezkl_security_profile_id")
+        or producer.get("dataset") != DATASET
+        or producer.get("relation_id") != setup_ref.get("relation_id")
+        or artifact.get("dataset") != DATASET
+        or artifact.get("relation_id") != setup_ref.get("relation_id")
+        or artifact.get("ezkl_security_profile_id") != setup_ref.get("ezkl_security_profile_id")
+        or artifact.get("compiled_circuit_id") != setup_ref.get("compiled_circuit_id")
+        or artifact.get("settings_id") != setup_ref.get("settings_id")
+        or artifact.get("vk_id") != setup_ref.get("vk_id")
+        or artifact.get("compiled_circuit_sha256") != setup_ref.get("compiled_circuit_digest")
+        or artifact.get("settings_sha256") != setup_ref.get("settings_digest")
+        or artifact.get("vk_sha256") != setup_ref.get("vk_digest")
+    ):
+        raise RecoveryError("OGBN Setup/Statement/Producer/Artifact metadata is inconsistent with its CircuitRef")
+    receipt = load_json(output / "native_keygen_receipt.json", "OGBN native Setup receipt")
+    if (
+        receipt.get("dataset") != DATASET
+        or receipt.get("settings_sha256") != setup_ref.get("settings_digest")
+        or receipt.get("compiled_circuit_sha256") != setup_ref.get("compiled_circuit_digest")
+        or receipt.get("vk_sha256") != setup_ref.get("vk_digest")
+        or artifact.get("pk_sha256") != receipt.get("pk_sha256")
+    ):
+        raise RecoveryError("OGBN CircuitRef does not match the successful native Setup metadata")
+
+
+def failed_witness_retry_candidate(state: dict[str, Any]) -> bool:
+    stages = state.get("stages")
+    witness = stages.get("witness") if isinstance(stages, dict) else None
+    prove = stages.get("prove") if isinstance(stages, dict) else None
+    verify = stages.get("verify") if isinstance(stages, dict) else None
+    return (
+        state.get("status") == "FAILED"
+        and state.get("current_stage") == "witness"
+        and state.get("active_process") is None
+        and isinstance(witness, dict)
+        and witness.get("status") == "failed"
+        and witness.get("exit_code") == 1
+        and isinstance(prove, dict)
+        and prove.get("status") == "pending"
+        and isinstance(verify, dict)
+        and verify.get("status") == "pending"
+    )
+
+
+def failed_prove_retry_candidate(state: dict[str, Any], output: Path | None = None) -> bool:
+    stages = state.get("stages")
+    if not isinstance(stages, dict):
+        return False
+    prove = stages.get("prove")
+    witness = stages.get("witness")
+    verify = stages.get("verify")
+    prove_budget = stages.get("prove_budget")
+    failed_prove_session = (
+        state.get("status") == "FAILED"
+        and state.get("current_stage") == "prove"
+        and isinstance(prove_budget, dict)
+        and prove_budget.get("status") == "success"
+    )
+    failed_budget_after_prove = (
+        state.get("status") == "BUDGET_FAILED"
+        and state.get("current_stage") == "prove_budget"
+        and isinstance(prove_budget, dict)
+        and prove_budget.get("status") == "failed"
+    )
+    candidate = (
+        (failed_prove_session or failed_budget_after_prove)
+        and state.get("active_process") is None
+        and isinstance(prove, dict)
+        and prove.get("status") == "failed"
+        and prove.get("exit_code") == 1
+        and isinstance(witness, dict)
+        and witness.get("status") == "success"
+        and isinstance(verify, dict)
+        and verify.get("status") == "pending"
+    )
+    return candidate and (output is None or failed_prove_retry_artifacts_absent(state, output))
+
+
+def failed_prove_retry_artifacts_absent(state: dict[str, Any], output: Path) -> bool:
+    stages = state.get("stages")
+    if not isinstance(stages, dict):
+        return False
+    prove = stages.get("prove")
+    witness = stages.get("witness")
+    verify = stages.get("verify")
+    return (
+        state.get("active_process") is None
+        and isinstance(prove, dict)
+        and prove.get("status") == "failed"
+        and prove.get("exit_code") == 1
+        and isinstance(witness, dict)
+        and witness.get("status") == "success"
+        and isinstance(verify, dict)
+        and verify.get("status") == "pending"
+        and not any(
+            (output / name).exists() or (output / name).is_symlink()
+            for name in ("proof.json", "native_proof_metrics.json")
+        )
+        and not any(
+            path.exists() or path.is_symlink()
+            for path in stage_outputs(output, "verify")
+        )
+    )
+
+
+def native_prove_budget_matches_resume_identity(
+    budget: dict[str, Any], resume_identity: dict[str, str]
+) -> bool:
+    return all(
+        isinstance(resume_identity.get(name), str)
+        and re.fullmatch(r"[0-9a-f]{64}", resume_identity[name]) is not None
+        and budget.get(name) == resume_identity[name]
+        for name in ("binary_sha256", "build_receipt_sha256", "build_environment_sha256")
+    )
+
+
 def load_budget_failed_ogbn_state(output_root: Path) -> tuple[Path, dict[str, Any], Path]:
     ogbn_root = output_root / DATASET
     session_path = ogbn_root / "recovery_session.json"
     if not regular_file(session_path):
         raise RecoveryError(f"OGBN-only resume requires the existing recovery session: {session_path}")
     state = load_json(session_path, "OGBN recovery session")
-    if (
-        state.get("schema") != "ezkl.recovery_session.v1"
-        or state.get("dataset") != DATASET
-        or state.get("status") != "BUDGET_FAILED"
-        or state.get("current_stage") != "prove_budget"
-        or state.get("stages", {}).get("prove_budget", {}).get("status") != "failed"
-    ):
+    is_budget_retry = (
+        state.get("schema") == "ezkl.recovery_session.v1"
+        and state.get("dataset") == DATASET
+        and state.get("status") == "BUDGET_FAILED"
+        and state.get("current_stage") == "prove_budget"
+        and state.get("stages", {}).get("prove_budget", {}).get("status") == "failed"
+    )
+    is_witness_retry = (
+        state.get("schema") == "ezkl.recovery_session.v1"
+        and state.get("dataset") == DATASET
+        and failed_witness_retry_candidate(state)
+    )
+    is_prove_retry = (
+        state.get("schema") == "ezkl.recovery_session.v1"
+        and state.get("dataset") == DATASET
+        and failed_prove_retry_candidate(state)
+    )
+    if not is_budget_retry and not is_witness_retry and not is_prove_retry:
         raise RecoveryError(
-            "OGBN-only resume is limited to the current BUDGET_FAILED/prove_budget session; "
+            "OGBN-only resume is limited to the current BUDGET_FAILED/prove_budget session or "
+            "the strict FAILED/witness/exit-1 or Prove/exit-1 recovery case; "
             f"inspect {session_path} before choosing another recovery path"
         )
     output_text = state.get("output_dir")
@@ -709,9 +943,55 @@ def load_budget_failed_ogbn_state(output_root: Path) -> tuple[Path, dict[str, An
         output.resolve().relative_to(ogbn_root.resolve())
     except ValueError as exc:
         raise RecoveryError(f"OGBN Setup output escapes its dataset directory: {output}") from exc
-    if not stage_is_complete(state, output, "setup") or not stage_is_complete(state, output, "setup_receipts"):
+    if is_prove_retry and not failed_prove_retry_candidate(state, output):
+        stale_outputs = tuple(
+            path
+            for path in (
+                output / "proof.json",
+                output / "native_proof_metrics.json",
+                *stage_outputs(output, "verify"),
+            )
+            if path.exists() or path.is_symlink()
+        )
+        raise RecoveryError(
+            "OGBN failed-Prove retry refuses existing proof or Verify final outputs"
+            + (": " + ", ".join(str(path) for path in stale_outputs) if stale_outputs else "")
+        )
+    if is_witness_retry or is_prove_retry:
+        required_complete = ("setup", "setup_receipts", "producer", "final")
+        if is_witness_retry or state.get("status") == "FAILED":
+            required_complete += ("prove_budget",)
+        if not is_witness_retry:
+            required_complete += ("witness",)
+        incomplete = [stage for stage in required_complete if not stage_is_complete(state, output, stage)]
+        if incomplete:
+            raise RecoveryError(
+                f"OGBN failed-stage retry requires completed Setup/Producer/Final and the required prior-stage checkpoints; "
+                f"incomplete={','.join(incomplete)}; preserving {output}"
+            )
+        if is_witness_retry:
+            pending_outputs = tuple(
+                path for stage in ("witness", "prove", "verify") for path in stage_outputs(output, stage)
+                if path.exists() or path.is_symlink()
+            )
+            if pending_outputs:
+                raise RecoveryError(
+                    "OGBN failed-Witness retry refuses existing Witness/Proof/Verify outputs: "
+                    + ", ".join(str(path) for path in pending_outputs)
+                )
+            validate_resume_circuit_refs(output)
+        elif not failed_prove_retry_artifacts_absent(state, output):
+            raise RecoveryError(
+                "OGBN failed-Prove retry requires absent proof and Verify final outputs; "
+                f"preserving {output}"
+            )
+    elif not stage_is_complete(state, output, "setup") or not stage_is_complete(state, output, "setup_receipts"):
         raise RecoveryError(f"OGBN Setup or its receipt is incomplete; preserving {output}")
-    if state.get("stages", {}).get("prove", {}).get("status") not in (None, "pending"):
+    if (
+        is_budget_retry
+        and state.get("stages", {}).get("prove", {}).get("status") not in (None, "pending")
+        and not is_prove_retry
+    ):
         raise RecoveryError("OGBN-only budget retry refuses a session where Prove has already started")
     return session_path, state, output
 
@@ -722,10 +1002,22 @@ def print_ogbn_only_check(output_root: Path, binary: Path, prove_threads: int) -
     state: dict[str, Any] | None = None
     output: Path | None = None
     plan: dict[str, Any] | None = None
+    prove_budget_identity_status = "not_checked"
     if not missing:
         try:
             state_path, state, output = load_budget_failed_ogbn_state(output_root)
             validate_native_setup_outputs(output, str(state["session_id"]))
+            current_identity = diagnostic_resume_identity(binary)
+            budget_path = output / "native_prove_budget.json"
+            if regular_file(budget_path):
+                existing_budget = load_json(budget_path, "native prove budget")
+                prove_budget_identity_status = (
+                    "current"
+                    if native_prove_budget_matches_resume_identity(existing_budget, current_identity)
+                    else "stale_will_be_archived_and_reissued_on_resume"
+                )
+            else:
+                prove_budget_identity_status = "will_be_created_on_resume"
             census = load_json(output / "native_keygen_receipt.json", "OGBN native Setup census")["native_census"]
             plan = current_capacity_plan(
                 output_root,
@@ -757,6 +1049,7 @@ def print_ogbn_only_check(output_root: Path, binary: Path, prove_threads: int) -
         "session_path": str(state_path) if state_path else None,
         "session_id": state.get("session_id") if state else None,
         "setup_output_dir": str(output) if output else None,
+        "native_prove_budget_identity": prove_budget_identity_status,
         "commands_after_preflight": commands,
         "rayon_thread_policy": plan["rayon_thread_policy"] if plan else None,
         "native_prepare_environment": plan["native_prepare_exports"] if plan else None,
@@ -909,6 +1202,14 @@ def run_stage(
             raise RecoveryError(f"unexpected native prepare exports for OGBN {name}")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     record = state["stages"].setdefault(name, {})
+    if record.get("status") in {"failed", "interrupted"}:
+        history = record.get("attempt_history")
+        prior_attempts = copy.deepcopy(history) if isinstance(history, list) else []
+        prior_attempts.append({key: copy.deepcopy(value) for key, value in record.items() if key != "attempt_history"})
+        record.clear()
+        record["attempt_history"] = prior_attempts
+    state.pop("error", None)
+    record.pop("error", None)
     record.update({"status": "running", "started_at": utc_now(), "argv": command, "log": str(log_path)})
     if runtime_policy is not None:
         record["runtime_policy"] = runtime_policy
@@ -933,10 +1234,11 @@ def run_stage(
                 start_new_session=True,
             )
         except OSError as exc:
-            record.update({"status": "failed", "finished_at": utc_now(), "error": f"spawn failed: {exc}"})
-            state.update({"status": "FAILED", "active_process": None, "updated_at": utc_now()})
+            reason = f"cannot start {name}: {exc}"
+            record.update({"status": "failed", "finished_at": utc_now(), "error": reason})
+            state.update({"status": "FAILED", "active_process": None, "error": reason, "updated_at": utc_now()})
             atomic_json(session_path, state)
-            raise RecoveryError(f"cannot start {name}: {exc}") from exc
+            raise RecoveryError(reason) from exc
         ACTIVE_PROCESS = process
         if STOP_SIGNAL is not None:
             try:
@@ -953,15 +1255,17 @@ def run_stage(
         stream.flush()
     if STOP_SIGNAL is not None:
         wait_for_group_exit(process.pid)
-        record.update({"status": "interrupted", "exit_code": exit_code, "wall_ms": elapsed_ms, "finished_at": utc_now()})
-        state.update({"status": "INTERRUPTED", "active_process": None, "updated_at": utc_now()})
+        reason = f"{name} interrupted by signal {STOP_SIGNAL}"
+        record.update({"status": "interrupted", "exit_code": exit_code, "wall_ms": elapsed_ms, "finished_at": utc_now(), "error": reason})
+        state.update({"status": "INTERRUPTED", "active_process": None, "error": reason, "updated_at": utc_now()})
         atomic_json(session_path, state)
-        raise RecoveryInterrupted(f"{name} interrupted by signal {STOP_SIGNAL}")
+        raise RecoveryInterrupted(reason)
     if exit_code != 0:
-        record.update({"status": "failed", "exit_code": exit_code, "wall_ms": elapsed_ms, "finished_at": utc_now()})
-        state.update({"status": "FAILED", "active_process": None, "updated_at": utc_now()})
+        reason = f"{name} exited with code {exit_code}; see {log_path}"
+        record.update({"status": "failed", "exit_code": exit_code, "wall_ms": elapsed_ms, "finished_at": utc_now(), "error": reason})
+        state.update({"status": "FAILED", "active_process": None, "error": reason, "updated_at": utc_now()})
         atomic_json(session_path, state)
-        raise RecoveryError(f"{name} exited with code {exit_code}; see {log_path}")
+        raise RecoveryError(reason)
     record.update({"status": "exited_zero", "exit_code": 0, "wall_ms": elapsed_ms, "finished_at": utc_now()})
     state.update({"active_process": None, "updated_at": utc_now()})
     atomic_json(session_path, state)
@@ -1143,6 +1447,7 @@ def prepare_native_prove_budget(
     recovery_id: str,
     rayon_threads: int,
     capacity_plan: dict[str, Any] | None = None,
+    resume_identity: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     if not nonempty_file(output / "admission.json") or not nonempty_file(output / "setup_receipt.json"):
         raise RecoveryError("cannot prepare native Prove budget before OGBN admission and successful Setup receipt")
@@ -1159,17 +1464,6 @@ def prepare_native_prove_budget(
         raise RecoveryError("OGBN Prove budget capacity plan does not match the selected Rayon thread count")
     helpers = plan["helpers"]
     budget_path = output / "native_prove_budget.json"
-    if budget_path.exists() or budget_path.is_symlink():
-        budget = load_json(budget_path, "native prove budget")
-        if (
-            not regular_file(budget_path)
-            or budget.get("schema") != "ezkl.native-prove-budget.v8"
-            or budget.get("dataset") != DATASET
-            or budget.get("session_id") != recovery_id
-        ):
-            raise RecoveryError("existing recovery native Prove budget has an unsupported schema/dataset")
-        return plan
-
     native_budget = load_json(output / "native_keygen_budget.json", "native keygen budget")
     setup_receipt_path = output / "setup_receipt.json"
     setup_receipt = load_json(setup_receipt_path, "recovery Setup receipt")
@@ -1189,20 +1483,61 @@ def prepare_native_prove_budget(
         "static_tables_sha256": helpers.sha256(output / "gat_static_tables.json"),
         "integer_ledger_sha256": helpers.sha256(output / "gat_integer_ledger.json"),
     }
+    resume_identity = resume_identity or diagnostic_resume_identity(binary)
+    setup_receipt_sha256 = helpers.sha256(setup_receipt_path)
+    native_keygen_budget_sha256 = helpers.sha256(output / "native_keygen_budget.json")
+    native_keygen_receipt_sha256 = helpers.sha256(output / "native_keygen_receipt.json")
+
+    def validate_budget() -> str | None:
+        return native_capacity_helper(
+            "native Prove budget validation",
+            lambda: helpers._load_reusable_native_prove_budget_receipt(
+                output,
+                dataset=DATASET,
+                session_id=recovery_id,
+                admission=plan["admission"],
+                resume_identity=resume_identity,
+                setup_receipt_sha256=setup_receipt_sha256,
+                native_keygen_budget_sha256=native_keygen_budget_sha256,
+                native_keygen_receipt_sha256=native_keygen_receipt_sha256,
+                capacity=plan["requirements"],
+                workspace_query=plan["workspace"],
+                trusted_setup_files=trusted_setup_files,
+            ),
+        )
+
+    if budget_path.exists() or budget_path.is_symlink():
+        if not regular_file(budget_path):
+            raise RecoveryError(f"existing recovery native Prove budget is unsafe: {budget_path}")
+        budget = load_json(budget_path, "native prove budget")
+        if (
+            budget.get("schema") != "ezkl.native-prove-budget.v8"
+            or budget.get("dataset") != DATASET
+            or budget.get("session_id") != recovery_id
+        ):
+            raise RecoveryError("existing recovery native Prove budget has an unsupported schema/dataset")
+        if validate_budget() != helpers.sha256(budget_path):
+            raise RecoveryError("existing native Prove budget does not validate against the current OGBN checkpoints")
+        plan["native_keygen_budget"] = native_budget
+        plan["native_prove_budget_path"] = str(budget_path)
+        return plan
+
     helpers._write_native_prove_budget_receipt(
         output,
         dataset=DATASET,
         session_id=recovery_id,
         admission=plan["admission"],
-        resume_identity=diagnostic_resume_identity(binary),
-        setup_receipt_sha256=helpers.sha256(setup_receipt_path),
-        native_keygen_budget_sha256=helpers.sha256(output / "native_keygen_budget.json"),
-        native_keygen_receipt_sha256=helpers.sha256(output / "native_keygen_receipt.json"),
+        resume_identity=resume_identity,
+        setup_receipt_sha256=setup_receipt_sha256,
+        native_keygen_budget_sha256=native_keygen_budget_sha256,
+        native_keygen_receipt_sha256=native_keygen_receipt_sha256,
         capacity=plan["requirements"],
         prove_check=plan["check"],
         workspace_query=plan["workspace"],
         trusted_setup_files=trusted_setup_files,
     )
+    if validate_budget() != helpers.sha256(budget_path):
+        raise RecoveryError("official native Prove budget writer output failed its native validation helper")
     plan["native_keygen_budget"] = native_budget
     plan["native_prove_budget_path"] = str(budget_path)
     return plan
@@ -1390,6 +1725,58 @@ def archive_stage_outputs(output: Path, ogbn_root: Path, stage: str, run_id: str
         os.replace(path, archive / path.name)
 
 
+def archive_failed_prove_attempt(
+    state: dict[str, Any],
+    session_path: Path,
+    output: Path,
+    ogbn_root: Path,
+    run_id: str,
+) -> None:
+    if not failed_prove_retry_artifacts_absent(state, output):
+        raise RecoveryError("failed OGBN Prove retry requires exit 1, successful Witness, pending Verify, and absent proof outputs")
+    record = state["stages"]["prove"]
+    prior_archive = record.get("failed_attempt_archive")
+    if isinstance(prior_archive, str) and Path(prior_archive).is_dir():
+        return
+
+    archive = ogbn_root / "interrupted_stages" / f"{run_id}_{state['session_id'][:8]}_prove_failed" / "prove"
+    stage_files = [path for path in stage_outputs(output, "prove") if path.exists() or path.is_symlink()]
+    log_source: Path | None = None
+    log_value = record.get("log")
+    if isinstance(log_value, str) and log_value:
+        candidate = Path(log_value)
+        if not candidate.is_absolute():
+            candidate = ROOT / candidate
+        try:
+            candidate.resolve().relative_to(output.resolve())
+        except ValueError:
+            candidate = None
+        if candidate is not None and regular_file(candidate):
+            log_source = candidate
+    files_to_archive = list(stage_files)
+    if log_source is not None and log_source not in files_to_archive:
+        files_to_archive.append(log_source)
+    if files_to_archive:
+        archive.mkdir(parents=True, exist_ok=False)
+        for path in stage_files:
+            os.replace(path, archive / path.name)
+        archived_log = None
+        if log_source is not None:
+            archived_log = archive / "failed_prove.log"
+            os.replace(log_source, archived_log)
+            record["log"] = str(archived_log)
+            record["archived_log"] = str(archived_log)
+    else:
+        archived_log = None
+
+    record["failed_attempt_archive"] = str(archive) if files_to_archive else None
+    record["retry_semantics"] = "restarted_from_beginning"
+    if log_source is None:
+        record["retry_log_archive_note"] = "prior Prove log was unavailable; failed stage record retained in attempt_history"
+    state["updated_at"] = utc_now()
+    atomic_json(session_path, state)
+
+
 def new_ogbn_state(ogbn_root: Path, session_id: str, run_id: str) -> dict[str, Any]:
     output = ogbn_root / f"recovery_attempt_{run_id}_{session_id[:8]}"
     return {
@@ -1437,13 +1824,15 @@ def archive_unbound_native_prove_budget(
     output_root: Path,
     *,
     reason: str,
+    allow_failed_prove_retry: bool = False,
 ) -> None:
     budget_path = output / "native_prove_budget.json"
     if not (budget_path.exists() or budget_path.is_symlink()):
         return
     prove_record = state.get("stages", {}).get("prove", {})
+    safe_failed_retry = allow_failed_prove_retry and failed_prove_retry_artifacts_absent(state, output)
     if (
-        prove_record.get("status") not in (None, "pending")
+        (prove_record.get("status") not in (None, "pending") and not safe_failed_retry)
         or any((output / name).exists() or (output / name).is_symlink() for name in ("proof.json", "native_proof_metrics.json"))
     ):
         raise RecoveryError("cannot replace an OGBN Prove budget after the Prove stage has started")
@@ -1477,13 +1866,16 @@ def bind_native_runtime_policy(
     output: Path,
     output_root: Path,
     policy: dict[str, Any],
+    *,
+    allow_failed_prove_retry: bool = False,
 ) -> None:
     previous = state.get("native_runtime_policy")
     prove_record = state.get("stages", {}).get("prove", {})
+    safe_failed_retry = allow_failed_prove_retry and failed_prove_retry_artifacts_absent(state, output)
     if previous != policy and (
         prove_record.get("status") not in (None, "pending")
         or any((output / name).exists() or (output / name).is_symlink() for name in ("proof.json", "native_proof_metrics.json"))
-    ):
+    ) and not safe_failed_retry:
         raise RecoveryError("cannot change the OGBN Rayon policy after Prove has started")
     budget_path = output / "native_prove_budget.json"
     budget_bound = previous == policy and stage_is_complete(
@@ -1499,6 +1891,7 @@ def bind_native_runtime_policy(
             output,
             output_root,
             reason="runtime thread policy changed or prior budget lacks a matching session checkpoint",
+            allow_failed_prove_retry=allow_failed_prove_retry,
         )
         state["stages"]["prove_budget"] = {"status": "pending"}
     state["native_runtime_policy"] = policy
@@ -1509,6 +1902,7 @@ def bind_native_runtime_policy(
 def mark_stage_success(state: dict[str, Any], session_path: Path, stage: str) -> None:
     record = state["stages"][stage]
     record.update({"status": "success", "finished_at": utc_now()})
+    state.pop("error", None)
     state.update({"status": "RUNNING", "active_process": None, "updated_at": utc_now()})
     atomic_json(session_path, state)
 
@@ -1520,6 +1914,7 @@ def ensure_setup_receipts(state: dict[str, Any], session_path: Path, output: Pat
         raise RecoveryError("cannot create OGBN Setup receipts before the native Setup outputs are complete")
     record = state["stages"].setdefault("setup_receipts", {"status": "pending"})
     record.update({"status": "running", "started_at": utc_now()})
+    state.pop("error", None)
     state.update({"status": "RUNNING", "current_stage": "setup_receipts", "updated_at": utc_now()})
     atomic_json(session_path, state)
     try:
@@ -1530,6 +1925,7 @@ def ensure_setup_receipts(state: dict[str, Any], session_path: Path, output: Pat
         atomic_json(session_path, state)
         raise
     record.update({"status": "success", "finished_at": utc_now()})
+    state.pop("error", None)
     state.update({"status": "RUNNING", "current_stage": "setup_receipts", "updated_at": utc_now()})
     atomic_json(session_path, state)
 
@@ -1544,8 +1940,31 @@ def ensure_prove_budget(
     summary_path: Path,
     rayon_threads: int,
     capacity_plan: dict[str, Any] | None = None,
+    resume_identity: dict[str, str] | None = None,
+    allow_failed_prove_retry: bool = False,
 ) -> None:
-    if stage_is_complete(state, output, "prove_budget", rayon_threads=rayon_threads):
+    resume_identity = resume_identity or diagnostic_resume_identity(binary)
+    budget_path = output / "native_prove_budget.json"
+    budget_identity_matches = False
+    if budget_path.exists() or budget_path.is_symlink():
+        if not regular_file(budget_path):
+            raise RecoveryError(f"existing OGBN native Prove budget is unsafe: {budget_path}")
+        existing_budget = load_json(budget_path, "native prove budget")
+        budget_identity_matches = native_prove_budget_matches_resume_identity(existing_budget, resume_identity)
+        if not budget_identity_matches:
+            archive_unbound_native_prove_budget(
+                state,
+                session_path,
+                output,
+                output_root,
+                reason="current GPU binary, build receipt, or build environment differs from the native Prove budget",
+                allow_failed_prove_retry=allow_failed_prove_retry,
+            )
+            state["stages"]["prove_budget"] = {"status": "pending"}
+            atomic_json(session_path, state)
+    if budget_identity_matches and stage_is_complete(
+        state, output, "prove_budget", rayon_threads=rayon_threads
+    ):
         current_exports = capacity_plan.get("native_prepare_exports") if capacity_plan else None
         existing_snapshot = state.get("stages", {}).get("prove_budget", {}).get("capacity_snapshot")
         if current_exports is None or (
@@ -1559,12 +1978,14 @@ def ensure_prove_budget(
             output,
             output_root,
             reason="current Prove capacity check derived different validated native prepare exports",
+            allow_failed_prove_retry=allow_failed_prove_retry,
         )
         state["stages"]["prove_budget"] = {"status": "pending"}
         atomic_json(session_path, state)
     ensure_setup_receipts(state, session_path, output, output_root)
     record = state["stages"].setdefault("prove_budget", {"status": "pending"})
     record.update({"status": "running", "started_at": utc_now()})
+    state.pop("error", None)
     state.update({"status": "RUNNING", "current_stage": "prove_budget", "updated_at": utc_now()})
     atomic_json(session_path, state)
     try:
@@ -1575,6 +1996,7 @@ def ensure_prove_budget(
             str(state["session_id"]),
             rayon_threads,
             capacity_plan,
+            resume_identity,
         )
     except RecoveryError as exc:
         record.update({"status": "failed", "error": str(exc), "finished_at": utc_now()})
@@ -1601,6 +2023,7 @@ def ensure_prove_budget(
         "native_prove_budget_sha256": plan["helpers"].sha256(output / "native_prove_budget.json"),
     })
     record["capacity_snapshot_sha256"] = plan["helpers"].canonical_json_digest(record["capacity_snapshot"])
+    state.pop("error", None)
     state.update({"status": "RUNNING", "current_stage": "prove_budget", "active_process": None, "updated_at": utc_now()})
     atomic_json(session_path, state)
 
@@ -1692,6 +2115,8 @@ def run_recovery(
         "updated_at": utc_now(),
     }
     ppi_result: dict[str, Any] | None = None
+    failed_witness_retry = False
+    failed_prove_retry = False
     if ogbn_only:
         summary["status"] = "PREPARING_OGBN_ONLY"
     try:
@@ -1701,6 +2126,8 @@ def run_recovery(
         if ogbn_only:
             prove_threads = DEFAULT_PROVE_THREADS if prove_threads is None else prove_threads
             session_path, state, output = load_budget_failed_ogbn_state(output_root)
+            failed_witness_retry = failed_witness_retry_candidate(state)
+            failed_prove_retry = failed_prove_retry_candidate(state)
             setup_admission = load_json(output / "admission.json", "Setup admission for OGBN runtime policy")
             requested_policy = rayon_thread_policy(setup_admission, prove_threads)
 
@@ -1719,9 +2146,10 @@ def run_recovery(
                 "scope": "ogbn_arxiv_only",
                 "prove_thread_policy": requested_policy,
             })
+            summary.pop("error", None)
             summary["datasets"]["ogbn_arxiv"] = {
                 "status": "RUNNING",
-                "current_stage": "prove_budget",
+                "current_stage": "prove" if failed_prove_retry else "prove_budget",
                 "output_dir": str(output),
                 "formal_four_metrics_complete": False,
                 "session_path": str(session_path),
@@ -1847,7 +2275,7 @@ def run_recovery(
             state = load_json(session_path, "OGBN recovery session")
             if state.get("schema") != "ezkl.recovery_session.v1" or state.get("dataset") != DATASET:
                 raise RecoveryError(f"unexpected OGBN recovery state schema: {session_path}")
-        if state is not None and state.get("status") == "FAILED":
+        if state is not None and state.get("status") == "FAILED" and not (failed_witness_retry or failed_prove_retry):
             raise RecoveryError(
                 f"previous OGBN stage failed ({state.get('current_stage')}); inspect {session_path} and its log before retrying"
             )
@@ -1926,7 +2354,15 @@ def run_recovery(
         admitted_threads = memory_model.get("fft_parallel_thread_count") if isinstance(memory_model, dict) else None
         effective_threads = admitted_threads if prove_threads is None else prove_threads
         runtime_policy = rayon_thread_policy(policy_admission, effective_threads)
-        bind_native_runtime_policy(state, session_path, output, output_root, runtime_policy)
+        bind_native_runtime_policy(
+            state,
+            session_path,
+            output,
+            output_root,
+            runtime_policy,
+            allow_failed_prove_retry=failed_prove_retry,
+        )
+        current_resume_identity = diagnostic_resume_identity(binary)
 
         commands = ogbn_commands(binary, output_root, output)
         required_by_stage = {
@@ -1938,8 +2374,15 @@ def run_recovery(
         }
         run_order = ("setup", "producer", "final", "witness", "prove", "verify")
         for stage in run_order:
-            if stage != "setup" and not stage_is_complete(
-                state, output, "prove_budget", rayon_threads=effective_threads
+            budget_path = output / "native_prove_budget.json"
+            budget_identity_current = False
+            if regular_file(budget_path):
+                budget_identity_current = native_prove_budget_matches_resume_identity(
+                    load_json(budget_path, "native prove budget"), current_resume_identity
+                )
+            if stage != "setup" and (
+                not budget_identity_current
+                or not stage_is_complete(state, output, "prove_budget", rayon_threads=effective_threads)
             ):
                 ensure_prove_budget(
                     state,
@@ -1950,12 +2393,17 @@ def run_recovery(
                     summary,
                     summary_path,
                     effective_threads,
+                    resume_identity=current_resume_identity,
+                    allow_failed_prove_retry=failed_prove_retry,
                 )
             if stage_is_complete(state, output, stage):
                 print(f"[recovery] REUSE completed OGBN stage {stage}", flush=True)
                 continue
             prior = state.get("stages", {}).get(stage, {})
-            if prior.get("status") == "failed":
+            if prior.get("status") == "failed" and not (
+                (stage == "witness" and failed_witness_retry)
+                or (stage == "prove" and failed_prove_retry)
+            ):
                 raise RecoveryError(f"previous OGBN {stage} failed; inspect its log before any retry")
             if prior.get("status") == "interrupted":
                 if stage == "setup":
@@ -2053,6 +2501,8 @@ def run_recovery(
                             summary_path,
                             effective_threads,
                             stage_plan,
+                            resume_identity=current_resume_identity,
+                            allow_failed_prove_retry=failed_prove_retry,
                         )
                     stage_env = gpu_environment(
                         output,
@@ -2065,7 +2515,17 @@ def run_recovery(
             if stage in {"setup", "producer"}:
                 stage_runtime_policy = None
                 stage_prepare_exports = None
-            log_path = output / "logs" / f"recovery_{stage}.log"
+            if stage == "prove" and failed_prove_retry:
+                archive_failed_prove_attempt(
+                    state,
+                    session_path,
+                    output,
+                    ogbn_root,
+                    run_id,
+                )
+                log_path = output / "logs" / f"recovery_prove_retry_{run_id}.log"
+            else:
+                log_path = output / "logs" / f"recovery_{stage}.log"
             wall_ms = run_stage(
                 name=stage,
                 command=commands[stage],
@@ -2087,7 +2547,7 @@ def run_recovery(
                     validate_verify_outputs(output)
             except RecoveryError as exc:
                 state["stages"][stage].update({"status": "failed", "error": str(exc)})
-                state.update({"status": "FAILED", "current_stage": stage, "active_process": None, "updated_at": utc_now()})
+                state.update({"status": "FAILED", "current_stage": stage, "active_process": None, "error": str(exc), "updated_at": utc_now()})
                 atomic_json(session_path, state)
                 raise
             if stage == "setup":
@@ -2160,6 +2620,7 @@ def run_recovery(
             assert ppi_result is not None
             summary["status"] = "VERIFY_OK" if ppi_result["verification_status"] == "VERIFY_OK" and ogbn_result["verification_status"] == "VERIFY_OK" else "FAILED"
             summary["formal_four_metrics_complete"] = bool(ppi_result["formal_four_metrics_complete"] and four_complete)
+        summary.pop("error", None)
         write_summary(summary_path, summary)
         prefix = "VERIFY_OK OGBN" if ogbn_only else "VERIFY_OK PPI; OGBN"
         print(f"[recovery] {prefix} result={result_path}; summary={summary_path}", flush=True)
@@ -2217,7 +2678,7 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="read-only capacity/command check; writes no files or formal outputs, and may launch the bounded CUDA --memory-only sampler",
     )
-    result.add_argument("--ogbn-only", action="store_true", help="resume only the existing OGBN BUDGET_FAILED/prove_budget session; skip PPI Verify")
+    result.add_argument("--ogbn-only", action="store_true", help="resume an eligible OGBN BUDGET_FAILED/prove_budget session or strict FAILED Witness/Prove exit-1 retry; skip PPI Verify")
     result.add_argument("--prove-threads", type=int, help="cap Final/Witness/Prove/Verify Rayon workers at or below the Setup admission limit")
     return result
 

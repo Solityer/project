@@ -1,0 +1,31 @@
+[2026-11-09T06:52:31.713723+00:00] CONTROLLER_START run_id=run_all_20261109T065231Z_cc519a89 pid=1110922
+COMMAND ["/usr/bin/python3", "-u", "/home/pzh/project/src/supplementary_experiments/quantization/run_all.py", "--phase", "all", "--backend", "cuda", "--device", "0"]
+WORKING_DIRECTORY /home/pzh/project/src/supplementary_experiments
+ENV_TMPDIR /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T065231Z_cc519a89/tmp
+ENV_CUDA_CACHE_PATH /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T065231Z_cc519a89/cuda-cache
+ENV_XDG_CACHE_HOME /home/pzh/project/src/supplementary_experiments/runtime/launcher/run_all_20261109T065231Z_cc519a89/xdg-cache
+EXPERIMENT1_BEGIN five full datasets
+[quantization] QUANTIZATION_RESUME_SKIP dataset=cora rows=2708 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=citeseer rows=3327 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=pubmed rows=19717 graphs=1
+[quantization] QUANTIZATION_RESUME_SKIP dataset=ppi rows=56944 graphs=295
+[quantization] QUANTIZATION_RESUME_SKIP dataset=ogbn_arxiv rows=169343 graphs=1
+[quantization] QUANTIZATION_BATCH_SUCCESS datasets=cora,citeseer,pubmed,ppi,ogbn_arxiv
+EXPERIMENT1_ALL_FIVE_SUCCESS
+PREPARE_REAL_START dataset=cora components=1 log=/home/pzh/project/src/supplementary_experiments/results/inputs/cora/prepare.log
+[prepare:cora] REAL_MECHANISM_INPUT_WRITTEN nodes=2708 edges=13264 graphs=1 bundle_sha256=49f92130a3d29ae22b62b7b27c1ec1c113cabef656185e6d9ce7fe74f22e4342 metadata_sha256=7bd5449394bdd735a2353c3beacd54bd83bcb7238aef3969fd1fac4077c67dd5
+PREPARE_REAL_SUCCESS dataset=cora N=2708 E=13264 G=1 bundle_sha256=49f92130a3d29ae22b62b7b27c1ec1c113cabef656185e6d9ce7fe74f22e4342
+PREPARE_REAL_START dataset=citeseer components=1 log=/home/pzh/project/src/supplementary_experiments/results/inputs/citeseer/prepare.log
+[prepare:citeseer] REAL_MECHANISM_INPUT_WRITTEN nodes=3327 edges=12431 graphs=1 bundle_sha256=e5e9481eaa48ba338e2b64b6e707c30c584b7179f9e96359a954acc3590595cc metadata_sha256=6ef702bd6e829851103157354da6acd3394a6dbd4e8716b395974e5921d2e37f
+PREPARE_REAL_SUCCESS dataset=citeseer N=3327 E=12431 G=1 bundle_sha256=e5e9481eaa48ba338e2b64b6e707c30c584b7179f9e96359a954acc3590595cc
+PREPARE_REAL_START dataset=pubmed components=1 log=/home/pzh/project/src/supplementary_experiments/results/inputs/pubmed/prepare.log
+[prepare:pubmed] REAL_MECHANISM_INPUT_WRITTEN nodes=19717 edges=108365 graphs=1 bundle_sha256=6ef7b8abfdc0d9f6fa27ae8d7848dd1f961826ca02493fb86c1c01de6801252b metadata_sha256=9f42bcec11333a933b4c2f0e85b2b066ee40819222ee8662fe8064d4cb1e6d86
+PREPARE_REAL_SUCCESS dataset=pubmed N=19717 E=108365 G=1 bundle_sha256=6ef7b8abfdc0d9f6fa27ae8d7848dd1f961826ca02493fb86c1c01de6801252b
+PREPARE_REAL_START dataset=ppi components=295 log=/home/pzh/project/src/supplementary_experiments/results/inputs/ppi/prepare.log
+[prepare:ppi] REAL_MECHANISM_INPUT_WRITTEN nodes=56944 edges=850576 graphs=295 bundle_sha256=6d2f71316d7fcdfef161b9bd9329988c49f9f29b861dcc82328310b712984eeb metadata_sha256=5508d15c51e845062806140b80133a674dbbb63143d02a346e0ecabf5b4e2b5e
+PREPARE_REAL_SUCCESS dataset=ppi N=56944 E=850576 G=295 bundle_sha256=6d2f71316d7fcdfef161b9bd9329988c49f9f29b861dcc82328310b712984eeb
+PREPARE_REAL_START dataset=ogbn_arxiv components=1 log=/home/pzh/project/src/supplementary_experiments/results/inputs/ogbn_arxiv/prepare.log
+[prepare:ogbn_arxiv] REAL_MECHANISM_INPUT_WRITTEN nodes=169343 edges=1335586 graphs=1 bundle_sha256=156f405eb7ebd050ebf99bdb85642b534d1717cc3e8b3dce6b363ff999af9be2 metadata_sha256=ef950a5faa7109989166f1811121fc5f4796d6567602d373c87793db33338bc7
+PREPARE_REAL_SUCCESS dataset=ogbn_arxiv N=169343 E=1335586 G=1 bundle_sha256=156f405eb7ebd050ebf99bdb85642b534d1717cc3e8b3dce6b363ff999af9be2
+RUN_ALL_ERROR [Errno 2] No such file or directory: '/home/pzh/project/artifacts/srs/cora_formal_srs/manifest.json'
+[2026-11-09T06:53:01.346229+00:00] CONTROLLER_FINISH exit_code=1
