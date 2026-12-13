@@ -1,3 +1,0 @@
-CASE_ID=neighborhood_ogbn_arxiv_independent_verification_opening_scalar
-VERIFY_FUNCTION_EXCEPTION=supplementary native independent verifier rejected the proof
-CASE_RESULT=exception

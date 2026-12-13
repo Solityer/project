@@ -1,9 +1,0 @@
-command=/home/pzh/project/src/supplementary_experiments/results/quantization_reference_runner_quant_audit_20261110T050111Z.bin --dataset ogbn_arxiv --config /home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/ogbn_arxiv_secure.cfg --output-dir /home/pzh/project/src/supplementary_experiments/results --reference-only --output-tag quant_audit_20261110T050111Z
-context_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
-fixed_native_trace=reused_existing_success_artifact
-QUANTIZATION_CONTEXT_BEGIN dataset=ogbn_arxiv
-QUANTIZATION_CONTEXT_READY dataset=ogbn_arxiv nodes=169343 edges=1335586 graphs=1
-QUANTIZATION_FP32_READY dataset=ogbn_arxiv rows=169343 width=40
-QUANTIZATION_FP32_ONLY_RESULT_OK dataset=ogbn_arxiv rows=169343 graphs=1 output_dim=40 logits=6773720 hash=76d812ef8990f90cadfe894df4097cfc055f1252065e921a15c11aca905950bf
-QUANTIZATION_FP32_ONLY_MANIFEST path="/home/pzh/project/src/supplementary_experiments/results/quantization_fp32_manifest_ogbn_arxiv_quant_audit_20261110T050111Z.json"
-process_exit_code=0

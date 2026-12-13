@@ -61,6 +61,6 @@ if(GATZK_VENDOR_MCL_FOUND)
 else()
   message(
     FATAL_ERROR
-      "GAT-ZKML: canonical vendored mcl is missing from third_party/mcl; "
-      "system mcl is not supported")
+      "GAT-ZKML: canonical mcl is missing from third_party/mcl; "
+      "run 'bash scripts/fetch_mcl.sh' from the repository root")
 endif()

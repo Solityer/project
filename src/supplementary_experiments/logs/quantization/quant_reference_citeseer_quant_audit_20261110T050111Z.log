@@ -1,9 +1,0 @@
-command=/home/pzh/project/src/supplementary_experiments/results/quantization_reference_runner_quant_audit_20261110T050111Z.bin --dataset citeseer --config /home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/citeseer_secure.cfg --output-dir /home/pzh/project/src/supplementary_experiments/results --reference-only --output-tag quant_audit_20261110T050111Z
-context_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
-fixed_native_trace=reused_existing_success_artifact
-QUANTIZATION_CONTEXT_BEGIN dataset=citeseer
-QUANTIZATION_CONTEXT_READY dataset=citeseer nodes=3327 edges=12431 graphs=1
-QUANTIZATION_FP32_READY dataset=citeseer rows=3327 width=6
-QUANTIZATION_FP32_ONLY_RESULT_OK dataset=citeseer rows=3327 graphs=1 output_dim=6 logits=19962 hash=458a5b818447e04929c74253a5288618ebf57ba246c49a944ba9362178cc89d3
-QUANTIZATION_FP32_ONLY_MANIFEST path="/home/pzh/project/src/supplementary_experiments/results/quantization_fp32_manifest_citeseer_quant_audit_20261110T050111Z.json"
-process_exit_code=0

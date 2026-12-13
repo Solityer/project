@@ -4,7 +4,7 @@
 
 `icicle-cuda-runtime` defines `DeviceContext` which can be used to manage a specific GPU as well as wrapping common CUDA methods.
 
-`icicle-curves` implements all interfaces and macros from `icicle-core` for each curve. For example `icicle-bn254` implements curve `bn254`. Each curve has its own [build script](./icicle-curves/icicle-bn254/build.rs) which will build the CUDA libraries for that curve as part of the rust-toolchain build.
+`icicle-bn254` implements the BN254 curve using the interfaces and macros from `icicle-core`. Its [build script](./icicle-curves/icicle-bn254/build.rs) links the CUDA libraries.
 
 ## Building a curve and running tests
 
@@ -21,12 +21,6 @@ cargo build --release
 ```
 
 The build may take a while because we are also building the CUDA libraries for the selected curve.
-
-To run benchmarks
-
-```
-cargo bench
-```
 
 To run test
 

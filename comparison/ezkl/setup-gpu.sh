@@ -111,9 +111,7 @@ echo "[ezkl-formal] GPU_SETUP_STAGE=configure selected_device=index:$device_inde
   -DCMAKE_MAKE_PROGRAM="$make_path" \
   -DCMAKE_C_COMPILER="$cc_path" \
   -DCMAKE_CXX_COMPILER="$cxx_path" \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DBUILD_TESTS=OFF \
-  -DBUILD_BENCHMARKS=OFF
+  -DCMAKE_BUILD_TYPE=Release
 echo "[ezkl-formal] GPU_SETUP_STAGE=compile selected_device_uuid=$device_uuid" >&2
 "$cmake_path" --build "$BUILD_DIR" --target icicle_curve --parallel 4
 echo "[ezkl-formal] GPU_SETUP_STAGE=record_identity selected_device_uuid=$device_uuid" >&2

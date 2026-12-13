@@ -1,9 +1,0 @@
-tag=quant_audit_20261110T050111Z
-attempt=1
-status=FAILED_BEFORE_ANY_OUTPUT_FILE_WRITE
-stage=independent_metric_recomputation
-error=ValueError: operands could not be broadcast together with shapes (2708,7) (18956,)
-root_cause=the fresh FP32 array was held as a flat view while the fixed dequantized array had dataset matrix shape
-repair=reshape fresh FP32 float64 view to dataset shape and reshape output-only dequantized array before subtraction
-formal_experiment_configuration=none (no proof or benchmark configuration was run)
-then=corrected audit script completed successfully; see quant_final_audit_quant_audit_20261110T050111Z.log

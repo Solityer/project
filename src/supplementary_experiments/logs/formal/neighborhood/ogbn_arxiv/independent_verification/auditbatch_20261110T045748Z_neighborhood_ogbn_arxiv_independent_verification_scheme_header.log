@@ -1,3 +1,0 @@
-CASE_ID=neighborhood_ogbn_arxiv_independent_verification_scheme_header
-VERIFY_FUNCTION_EXCEPTION=supplementary proof envelope does not match the exact statement/scheme/inventory digests
-CASE_RESULT=exception

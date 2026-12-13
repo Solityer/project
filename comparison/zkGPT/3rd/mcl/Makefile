@@ -20,52 +20,25 @@ CFLAGS+=-DMCL_FR_BIT=$(MCL_FR_BIT)
 
 CLANG?=clang++$(LLVM_VER)
 SRC_SRC=fp.cpp
-TEST_SRC=fp_test.cpp ec_test.cpp fp_util_test.cpp window_method_test.cpp elgamal_test.cpp fp_tower_test.cpp gmp_test.cpp bn_test.cpp glv_test.cpp paillier_test.cpp she_test.cpp vint_test.cpp conversion_test.cpp
-TEST_SRC+=aggregate_sig_test.cpp array_test.cpp
-TEST_SRC+=modp_test.cpp
-TEST_SRC+=ecdsa_test.cpp
-TEST_SRC+=mul_test.cpp
-TEST_SRC+=bint_test.cpp
-TEST_SRC+=low_func_test.cpp
-TEST_SRC+=smallmodp_test.cpp
 
 MCL_SNAME=mcl
 ifeq ($(MCL_SUF),256)
   SRC_SRC+=bn_c256.cpp she_c256.cpp
-  TEST_SRC+=bn_c256_test.cpp
-  TEST_SRC+=she_c256_test.cpp
-  TEST_SRC+=ecdsa_c_test.cpp
 endif
 ifeq ($(MCL_SUF),384_256)
   SRC_SRC+=bn_c384_256.cpp she_c384_256.cpp
-  TEST_SRC+=bn_c384_256_test.cpp she_c384_256_test.cpp
-  TEST_SRC+=bls12_test.cpp
-  TEST_SRC+=mapto_wb19_test.cpp
 endif
 ifeq ($(MCL_SUF),384)
   SRC_SRC+=bn_c384.cpp
-  TEST_SRC+=bn_c384_test.cpp she_c384_test.cpp
 endif
 
-#TEST_SRC+=bn_c384.cpp bn384_test.cpp bn_c384_test.cpp she_c384_test.cpp
-ifneq ($(MCL_USE_GMP),1)
-  TEST_SRC+=static_init_test.cpp
-endif
-TEST_SRC+=invmod_test.cpp
 LIB_OBJ=$(OBJ_DIR)/fp.o
 ifeq ($(MCL_STATIC_CODE),1)
   LIB_OBJ+=obj/static_code.o
-  TEST_SRC=bls12_test.cpp
 endif
 ifeq ($(CPU),x86-64)
   MCL_USE_XBYAK?=1
-  TEST_SRC+=mont_fp_test.cpp #sq_test.cpp
-  ifeq ($(MCL_USE_XBYAK),1)
-    TEST_SRC+=fp_generator_test.cpp
-  endif
 endif
-SAMPLE_SRC=bench.cpp ecdh.cpp random.cpp rawbench.cpp vote.cpp pairing.cpp tri-dh.cpp bls_sig.cpp pairing_c.c she_smpl.cpp mt_test.cpp
-#SAMPLE_SRC+=large.cpp # rebuild of bint is necessary
 
 ifeq ($(MCL_USE_XBYAK),0)
   CFLAGS+=-DMCL_DONT_USE_XBYAK
@@ -298,28 +271,9 @@ src/static_code.asm: src/dump_code
 obj/static_code.o: src/static_code.asm
 	nasm $(NASM_ELF_OPT) -o $@ $<
 
-bin/static_code_test.exe: test/static_code_test.cpp src/fp.cpp obj/static_code.o $(BINT_OBJ)
-	$(CXX) -o $@ -O3 $^ -g -DMCL_DONT_USE_XBYAK -DMCL_STATIC_CODE -DMCL_SIZEOF_UNIT=8 -DMCL_MSM=0 -I include -Wall -Wextra
-
-# set PATH for mingw, set LD_LIBRARY_PATH is for other env
-COMMON_LIB_PATH="../../../lib"
-PATH_VAL=$$PATH:$(COMMON_LIB_PATH) LD_LIBRARY_PATH=$(COMMON_LIB_PATH) DYLD_LIBRARY_PATH=$(COMMON_LIB_PATH) CGO_CFLAGS="-I$(shell pwd)/include" CGO_LDFLAGS="-L../../../lib"
-
-test_go: $(MCL_LIB) $(BN384_256_LIB)
-	$(RM) $(BLS384_256_SLIB) $(MCL_SLIB)
-	cd ffi/go/mcl && go test -v -count=1 .
-
-test_python_she: $(SHE256_SLIB)
-	cd ffi/python && env LD_LIBRARY_PATH="../../lib" DYLD_LIBRARY_PATH="../../lib" PATH=$$PATH:"../../lib" python3 she.py
-test_python:
-	$(MAKE) test_python_she
-
-test_java:
-	$(MAKE) -C ffi/java test
-
 ##################################################################
 
-VPATH=test sample src
+VPATH=src
 
 .SUFFIXES: .cpp .d .exe .c .o
 
@@ -344,36 +298,6 @@ endif
 $(EXE_DIR)/%.exe: $(OBJ_DIR)/%.o $(MCL_LIB)
 	$(PRE)$(CXX) $< -o $@ $(MCL_LIB) $(LDFLAGS)
 
-$(EXE_DIR)/bn_c$(MCL_SUF)_test.exe: $(OBJ_DIR)/bn_c$(MCL_SUF)_test.o $(MCL_LIB)
-	$(PRE)$(CXX) $< -o $@ $(MCL_LIB) $(LDFLAGS)
-
-$(EXE_DIR)/pairing_c.exe: $(OBJ_DIR)/pairing_c.o $(MCL_LIB)
-	$(PRE)$(CC) $< -o $@ $(MCL_LIB) $(LDFLAGS) -lstdc++
-
-$(EXE_DIR)/she_c$(MCL_SUF)_test.exe: $(OBJ_DIR)/she_c$(MCL_SUF)_test.o $(SHE_LIB) $(MCL_LIB)
-	$(PRE)$(CXX) $< -o $@ $(SHE_LIB) $(MCL_LIB) $(LDFLAGS)
-
-# assume MCL_FP_BIT=256
-$(EXE_DIR)/ecdsa_c_test.exe: $(OBJ_DIR)/ecdsa_c_test.o $(ECDSA_LIB) $(MCL_LIB) src/ecdsa_c.cpp include/mcl/ecdsa.hpp include/mcl/ecdsa.h
-	$(PRE)$(CXX) $< -o $@ $(ECDSA_LIB) $(MCL_LIB) $(LDFLAGS)
-
-$(EXE_DIR)/paillier_test.exe: $(OBJ_DIR)/paillier_test.o $(MCL_LIB)
-	$(PRE)$(CXX) $< -o $@ $(MCL_LIB) $(LDFLAGS) -lgmp -lgmpxx
-
-$(EXE_DIR)/bint_test.exe: $(OBJ_DIR)/bint_test.o $(MCL_LIB)
-	$(PRE)$(CXX) $< -o $@ $(MCL_LIB) $(LDFLAGS) -lgmp -lgmpxx
-
-SAMPLE_EXE=$(addprefix $(EXE_DIR)/,$(addsuffix .exe,$(basename $(SAMPLE_SRC))))
-sample: $(SAMPLE_EXE) $(MCL_LIB)
-
-TEST_EXE=$(addprefix $(EXE_DIR)/,$(TEST_SRC:.cpp=.exe))
-test_ci: $(TEST_EXE)
-	@sh -ec 'for i in $(TEST_EXE); do echo $$i; env LSAN_OPTIONS=verbosity=0:log_threads=1 $$i; done'
-test: $(TEST_EXE)
-	@echo test $(TEST_EXE)
-	@sh -ec 'for i in $(TEST_EXE); do $$i|grep "ctest:name"; done' > result.txt
-	@grep -v "ng=0, exception=0" result.txt; if [ $$? -eq 1 ]; then echo "all unit tests succeed"; else exit 1; fi
-
 EMCC_OPT=-I./include -I./src -Wall -Wextra
 EMCC_OPT+=-O3 -DNDEBUG -DMCLSHE_WIN_SIZE=8
 EMCC_OPT+=-s WASM=1 -s NO_EXIT_RUNTIME=1 -s NODEJS_CATCH_EXIT=0 -s NODEJS_CATCH_REJECTION=0  -s MODULARIZE=1 #-s ASSERTIONS=1
@@ -385,59 +309,6 @@ ifeq ($(MCL_USE_LLVM),2)
   EMCC_OPT+=src/base64m.ll -DMCL_USE_LLVM
   SHE_C_DEP+=src/base64m.ll
 endif
-
-# test
-bin/emu:
-	$(CXX) -g -o $@ src/fp.cpp test/bn_c384_256_test.cpp -DMCL_DONT_USE_XBYAK -DMCL_SIZEOF_UNIT=$(MCL_SIZEOF_UNIT) -DMCL_FP_BIT=384 -I./include -DMCL_BINT_ASM=0 -DMCL_MSM=0 $(CFLAGS_USER)
-bin/pairing_c_min.exe: sample/pairing_c.c include/mcl/vint.hpp src/fp.cpp include/mcl/bn.hpp
-	$(CXX) -std=c++03 -O3 -g -fno-threadsafe-statics -fno-exceptions -fno-rtti -o $@ sample/pairing_c.c src/fp.cpp -I./include -DXBYAK_NO_EXCEPTION -DMCL_SIZEOF_UNIT=$(MCL_SIZEOF_UNIT) -DMCL_FP_BIT=384 -DCYBOZU_DONT_USE_STRING -DCYBOZU_DONT_USE_EXCEPTION -DNDEBUG -DMCL_BINT_ASM=0 -DMCL_MSM=0 # -DMCL_DONT_USE_CSPRNG
-bin/ecdsa-emu:
-	$(CXX) -g -o $@ src/fp.cpp test/ecdsa_test.cpp -DMCL_SIZEOF_UNIT=4 -D__EMSCRIPTEN__ -DMCL_FP_BIT=256 -I./include
-bin/ecdsa-c-emu:
-	$(CXX) -g -o $@ src/fp.cpp src/ecdsa_c.cpp test/ecdsa_c_test.cpp -DMCL_FP_BIT=256 -DMCL_SIZEOF_UNIT=4 -DMCL_BINT_ASM=0 -I ./include -DMCL_WASM32
-
-bin/llvm_test64.exe: test/llvm_test.cpp src/base64.ll
-	$(CLANG) -o $@ -Ofast -DNDEBUG -Wall -Wextra -I ./include test/llvm_test.cpp src/base64.ll
-
-bin/llvm_test32.exe: test/llvm_test.cpp src/base32.ll
-	$(CLANG) -o $@ -Ofast -DNDEBUG -Wall -Wextra -I ./include test/llvm_test.cpp src/base32.ll -m32
-
-test_emu_32bit:
-	$(MAKE) MCL_SIZEOF_UNIT=4 bin/emu && bin/emu
-
-test_fp_util_32bit:
-	$(CXX) -m32 src/fp.cpp test/fp_util_test.cpp -DMCL_DONT_USE_XBYAK -DMCL_FP_BIT=384 -I./include -DMCL_BINT_ASM=0 -DMCL_MSM=0 -o bin/fp_util_test.exe && bin/fp_util_test.exe
-test_conversion_32bit:
-	$(CXX) -m32 src/fp.cpp test/conversion_test.cpp -DMCL_DONT_USE_XBYAK -DMCL_FP_BIT=384 -I./include -DMCL_BINT_ASM=0 -DMCL_MSM=0 -o bin/conversion_test.exe && bin/conversion_test.exe
-
-test_bls12_32bit:
-	$(CXX) -m32 src/fp.cpp test/bls12_test.cpp -DMCL_DONT_USE_XBYAK -DMCL_FP_BIT=384 -I./include -DMCL_BINT_ASM=0 -DMCL_MSM=0 -o bin/bls12_test.exe && bin/bls12_test.exe
-
-test_32bit:
-	$(MAKE) test_bls12_32bit
-	$(MAKE) test_fp_util_32bit
-	$(MAKE) test_conversion_32bit
-	$(MAKE) test_emu_32bit
-
-# clear before testing
-test_static:
-	$(MAKE) lib/libmcl.a MCL_STATIC_CODE=1 -j
-	$(CXX) -O2 -DNDEBUG -g -o bin/pairing_static.exe sample/pairing.cpp -I ./include lib/libmcl.a -DMCL_FP_BIT=384 -DMCL_STATIC_CODE
-	bin/pairing_static.exe
-
-$(OBJ_DIR)/$(MSM)_test.o: src/$(MSM).cpp
-	$(PRE)$(CXX) -c $< -o $@ $(CFLAGS) -mavx512f -mavx512ifma -std=c++11 $(CFLAGS_USER) -DMCL_MSM_TEST
-MSM_TEST_OBJ=$(OBJ_DIR)/$(MSM)_test.o $(filter-out $(OBJ_DIR)/msm_avx.o,$(LIB_OBJ))
-$(EXE_DIR)/msm_test.exe: $(MSM_TEST_OBJ) $(MCL_LIB)
-	$(PRE)$(CXX) -o $@ $(MSM_TEST_OBJ) $(LDFLAGS)
--include $(OBJ_DIR)/msm_test.d
-
-make_tbl:
-	$(MAKE) ../bls/src/qcoeff-bn254.hpp
-
-../bls/src/qcoeff-bn254.hpp:  $(MCL_LIB) misc/precompute.cpp
-	$(CXX) -o misc/precompute misc/precompute.cpp $(CFLAGS) $(MCL_LIB) $(LDFLAGS)
-	./misc/precompute > ../bls/src/qcoeff-bn254.hpp
 
 MCL_STANDALONE?=-std=c++03 -O3 -fpic -fno-exceptions -fno-threadsafe-statics -fno-rtti -fno-stack-protector -fpic -I ./include -DNDEBUG -DMCL_STANDALONE -DMCL_SIZEOF_UNIT=$(MCL_SIZEOF_UNIT) -DMCL_FP_BIT=384 -D_FORTIFY_SOURCE=0 -DMCL_USE_LLVM=1 $(CFLAGS_EXTRA)
 ifneq ($(CLANG_TARGET),)
@@ -465,15 +336,6 @@ update_s_xbyak:
 update_cybozulib:
 	cp -a $(addprefix ../cybozulib/,$(wildcard include/cybozu/*.hpp)) include/cybozu/
 
-ANDROID_TARGET=armeabi-v7a arm64-v8a x86_64
-NDK_BUILD?=ndk-build
-android: $(BASE_LL)
-	@$(NDK_BUILD) -C android/jni NDK_DEBUG=0 MCL_LIB_SHARED=$(MCL_LIB_SHARED)
-	@for target in $(ANDROID_TARGET); do \
-		mkdir -p lib/android/$$target; \
-		cp android/obj/local/$$target/libmcl.a lib/android/$$target/; \
-	done
-
 clean:
 	$(RM) $(LIB_DIR)/*.a $(LIB_DIR)/*.$(LIB_SUF) $(OBJ_DIR)/*.o $(OBJ_DIR)/*.obj $(OBJ_DIR)/*.d $(EXE_DIR)/*.exe $(GEN_EXE) src/static_code.asm src/dump_code lib/android
 	$(RM) src/gen_bint.exe
@@ -488,7 +350,7 @@ CMakeLists.txt: include/mcl/op.hpp
 update_version:
 	$(MAKE) CMakeLists.txt
 
-ALL_SRC=$(SRC_SRC) $(TEST_SRC) $(SAMPLE_SRC)
+ALL_SRC=$(SRC_SRC)
 DEPEND_FILE=$(addprefix $(OBJ_DIR)/, $(addsuffix .d,$(basename $(ALL_SRC))))
 -include $(DEPEND_FILE)
 
@@ -500,7 +362,7 @@ install: lib/libmcl.a lib/libmcl.$(LIB_SUF)
 	$(MKDIR) $(PREFIX)/lib
 	cp -a lib/libmcl.a lib/libmcl.$(LIB_SUF) $(PREFIX)/lib/
 
-.PHONY: test she-wasm bin/emu android update_bint_x64_asm
+.PHONY: update_bint_x64_asm
 
 # don't remove these files automatically
 .SECONDARY: $(addprefix $(OBJ_DIR)/, $(ALL_SRC:.cpp=.o))

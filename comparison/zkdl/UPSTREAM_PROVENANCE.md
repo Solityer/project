@@ -37,7 +37,6 @@ e1b5bb128c23c01c22aeccb92be18e50aa2cf5bf2d965653af58e07c482ef9b2  proof.cuh
 d68d802a47f395d55e7fb301e5fb0c5d2c86ea4ffa20b257518fe4a10216ee7a  zkprod.cuh
 12ee5563c3ccb60c6eddc5094057faf6fac2261c675fbeaf87d7886f8f9e38c2  zkrelu.cuh
 57438ef2d2d32554c75f7df01242ef1952e9fee6abdd0421410f0c860499c94e  zkfc.cuh
-747111e1cfc848a389f3a93b495c6fedb831b8c17f258b8f17181b161c008111  demo.cu
 ```
 
 Reproduction:
@@ -45,7 +44,7 @@ Reproduction:
 ```bash
 cd /home/pzh/project/comparison/zkdl
 sha256sum bls12-381.cuh fr-tensor.cuh g1-tensor.cuh commitment.cuh proof.cuh \
-  zkmatmul.cuh zkprod.cuh zkrelu.cuh zkfc.cuh demo.cu
+  zkmatmul.cuh zkprod.cuh zkrelu.cuh zkfc.cuh
 ```
 
 ## Modification boundary
@@ -55,8 +54,8 @@ the adapter translation units and include/link rules, plus the local
 `zkrelation-proof.cuh` relation-engine adaptation.  Its guarded folded-state
 cache and native consuming-prover path change temporary resource ownership;
 they preserve the existing relation, transcript, and serialized proof format.
-Configurations, copied assets, schemas, scripts, provenance, and test-only
-fixtures remain under `comparison/zkdl/`.
+Configurations, schemas, scripts and provenance remain under
+`comparison/zkdl/`.
 
 The local `commitment.cuh`, `fr-tensor.cuh`, `g1-tensor.cuh`, and `proof.cuh`
 files differ from the pinned upstream snapshot and are not treated as
@@ -70,7 +69,7 @@ before declaring the baseline ready.
 
 The formal entry is `bash scripts/run_five.sh` with no arguments; `bash scripts/run_five_detached.sh` is the no-argument detached wrapper for the same runner. It uses the native CPU commitment, full-relation prover and independent verifier. The runner builds baseline-local targets using the Make dependency graph before preparing resources. It does not create source, binary, or run-asset identity manifests.
 
-The native SRS helper preserves independent nonzero OS-CSPRNG scalar multiplication on BLS12-381 and the GATZKG1C frame format. This is an honest local trusted setup with destruction of secret scalar and entropy buffers, not transparent setup. Public frames and their complete manifests are authenticated before use. The pinned baseline-local blst dependency supplies equivalent generic CPU group arithmetic and strict subgroup/canonical point decoding; it does not replace the zkDL proof protocol. Its upstream identity, license and imported source hashes are recorded in `third_party/BLST_PROVENANCE.txt` and the vendored dependency: blst v0.3.16, commit `e7f90de551e8df682f3cc99067d204d8b90d27ad`, archive SHA-256 `e04805b7d6ef9e1d89b7f511a5b86136c57b455d97924d7324da2305a864673f`.
+The native SRS helper preserves independent nonzero OS-CSPRNG scalar multiplication on BLS12-381 and the GATZKG1C frame format. This is an honest local trusted setup with destruction of secret scalar and entropy buffers, not transparent setup. Public frames and their complete manifests are authenticated before use. The pinned baseline-local blst dependency supplies equivalent generic CPU group arithmetic and strict subgroup/canonical point decoding; it does not replace the zkDL proof protocol. Its upstream identity and acquisition instructions are recorded in `third_party/BLST_PROVENANCE.txt`: blst v0.3.16, commit `e7f90de551e8df682f3cc99067d204d8b90d27ad`, archive SHA-256 `e04805b7d6ef9e1d89b7f511a5b86136c57b455d97924d7324da2305a864673f`.
 
 Each dataset receives fresh registered-model blinding randomness. No registered-model multi-session privacy guarantee is claimed. Independent verification uses the public statement, model commitments, and proof artifact without loading private checkpoint bytes or sidecar opening material.
 

@@ -45,10 +45,6 @@ tail -f "$SESSION/session.log"
 
 每个正式单元执行一次 CUDA Prove，随后执行一次独立 CPU Verify；只有 Verify 成功及安全账本检查通过后才计为已完成。正常完成时，读取会话下的中文 `summary.md` 和 UTF-8 BOM `results.csv`。CSV 每个配置、重复和版本占一行，记录 Original/Control 对比、原生在线 Commit/Prove/Verify 时间、完整子进程时间、proof 字节和证据路径。未运行或未完成单元明确标记状态，不以 0 代替。无需在单元成功后再次运行 Verify；`audit --reverify` 会重复验证所有 proof，不属于正常完成流程。
 
-本工作区已完成一轮正式矩阵：94/94 单元独立验证通过，47/47 配置对完成，R=1。结果位于 [`../results/mechanism_ablation_final/all_47rep1_20261025/summary.md`](../results/mechanism_ablation_final/all_47rep1_20261025/summary.md) 和 [`../results/mechanism_ablation_final/all_47rep1_20261025/results.csv`](../results/mechanism_ablation_final/all_47rep1_20261025/results.csv)。PPI component 0 的 Feature Folding D=8 配对密码学验证通过，但 Original Prove 曾与外部 GPU 工作重叠约 35 秒，因此该配对保留在结果中并排除于性能比较之外；其余 46 对用于性能统计。
-
-PubMed Feature Folding D=1 Original 曾有一次 Verify 拒绝。该次尝试及回执保留；之后在同一 proof 上执行 verify-only 重试并通过，没有重做 Prove。此前通过的单元也未重跑。
-
 ## 中断后的续跑限制
 
 runner 拒绝已存在的输出根，普通 `launch` 不会自动跳过已成功单元，也不会为任意中断会话生成可续跑的 provenance closure。CLI 提供的 `continue` 只适用于已有外层 `aggregate_provenance/segment_000_original_closure.json` 和父会话 `provenance_segments/segment_000_original/snapshot_manifest.json` 等闭合证据的会话；常规 `launch` 不会创建这些文件。因此不要把 `continue` 当作通用恢复命令，也不要以新的完整矩阵重跑覆盖已有部分结果。保留中断会话、日志和产物，先依据其状态确认哪些单元已经通过，再确定受支持的续跑路径。
@@ -61,8 +57,4 @@ runner 拒绝已存在的输出根，普通 `launch` 不会自动跳过已成功
 cmake --build build_cuda --target gatzk_mechanism --parallel 2
 ```
 
-无需重新生成 SRS 或重建主实验入口。机制回归测试目标与正式实验启动相互独立。
-
-## 历史结果
-
-早期 session `results/mechanism_ablation_final/mechanism_20261010T063825Z_9fe0a93c236b/` 使用旧的 11 组矩阵（包含 D=1/2/4 子集及 PPI component 0+9 的 G=2 组）。该 session 仅作为历史 artifact 保留，不代表当前 47 组矩阵，也不会被新 runner 覆写或并入新结果。
+启动实验前需准备配置绑定的模型参数和 SRS，见仓库 README。

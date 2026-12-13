@@ -21,35 +21,7 @@ keywords = ["halo", "proofs", "zkp", "zkSNARKs"]
 
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs", "--html-in-header", "katex-header.html"]
-
-[[bench]]
-name = "arithmetic"
-harness = false
-
-[[bench]]
-name = "polyread"
-harness = false
-
-[[bench]]
-name = "commit_zk"
-harness = false
-
-[[bench]]
-name = "hashtocurve"
-harness = false
-
-[[bench]]
-name = "plonk"
-harness = false
-
-[[bench]]
-name = "dev_lookup"
-harness = false
-
-[[bench]]
-name = "fft"
-harness = false
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 log = { version = "0.4.17", default_features = false }
@@ -130,11 +102,3 @@ multicore = []
 
 [lib]
 bench = false
-
-[[example]]
-name = "circuit-layout"
-required-features = ["test-dev-graph"]
-
-[[example]]
-name = "proof-size"
-required-features = ["cost-estimator"]

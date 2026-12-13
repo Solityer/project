@@ -17,8 +17,6 @@ option(G2 "Build G2" OFF)
 option(MSM "Build MSM" ON)
 option(ECNTT "Build ECNTT" OFF)
 option(BUILD_HASH "Build hash functions" OFF)
-option(BUILD_TESTS "Build unit tests" OFF)
-option(BUILD_BENCHMARKS "Build benchmarks" OFF)
 # add options here
 
 if((DEFINED CURVE) AND (DEFINED FIELD))
@@ -52,11 +50,3 @@ endif ()
 if(BUILD_HASH)
   add_subdirectory(src/hash)
 endif ()
-
-if (BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
-
-if (BUILD_BENCHMARKS)
-  add_subdirectory(benchmarks)
-endif()

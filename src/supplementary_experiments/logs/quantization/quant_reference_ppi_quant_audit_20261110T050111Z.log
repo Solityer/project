@@ -1,9 +1,0 @@
-command=/home/pzh/project/src/supplementary_experiments/results/quantization_reference_runner_quant_audit_20261110T050111Z.bin --dataset ppi --config /home/pzh/project/src/supplementary_experiments/runtime/context_roots/36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a/configs/ppi_secure.cfg --output-dir /home/pzh/project/src/supplementary_experiments/results --reference-only --output-tag quant_audit_20261110T050111Z
-context_id=36bcaa9b032721f45ce264724e31727b213df25eacc1378d5b88c117a7878a3a
-fixed_native_trace=reused_existing_success_artifact
-QUANTIZATION_CONTEXT_BEGIN dataset=ppi
-QUANTIZATION_CONTEXT_READY dataset=ppi nodes=56944 edges=850576 graphs=295
-QUANTIZATION_FP32_READY dataset=ppi rows=56944 width=121
-QUANTIZATION_FP32_ONLY_RESULT_OK dataset=ppi rows=56944 graphs=295 output_dim=121 logits=6890224 hash=d08d959065b718c94cbcdc63db15ffc880be16c4542140d352ad11ac6155ae4e
-QUANTIZATION_FP32_ONLY_MANIFEST path="/home/pzh/project/src/supplementary_experiments/results/quantization_fp32_manifest_ppi_quant_audit_20261110T050111Z.json"
-process_exit_code=0

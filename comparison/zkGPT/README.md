@@ -33,11 +33,6 @@ since the mcl library is included as a submodule.
 sudo apt install libgmp-dev
 ```
 
-### Run a demo of proving LLM inference
-The script to run LLM inference proving.
-``` bash
-./llm.sh
-```
 ### Performance Notes
 The circuit initiation phase may take minutes because brute-forcely computing plaintext matrix multiplication using CPU single thread. We will optimize this part in future. Note this part will not become bottleneck in real world, due to it can be computed extremely efficiently on GPU.
 

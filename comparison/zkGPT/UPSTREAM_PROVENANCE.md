@@ -30,11 +30,10 @@ authenticated upstream revision record.
 
 ## Resources and setup
 
-The five canonical dataset caches, model bundles, configs and quantization
-chain are staged below `baseline-local/`.  Their SHA-256 sidecars are part of
-the local input contract and are checked before a run.  The checkpoint
-`manifest.json` digest is recorded by `prepare_resources.py`; payloads are
-never silently regenerated or repaired.
+The dataset configuration definitions and quantization chain are under
+`baseline-local/configs/`. Supply dataset caches, exported model bundles and
+the corresponding SHA-256 sidecars before running. The formal entry checks
+these files against its input contract.
 
 The configs declare `setup_mode = hyrax_native_local` and
 `setup_resource_scope = baseline-local`.  No main-experiment SRS is copied,

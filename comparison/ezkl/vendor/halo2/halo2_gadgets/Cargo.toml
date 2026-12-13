@@ -19,7 +19,7 @@ keywords = ["halo", "proofs", "zcash", "zkp", "zkSNARKs"]
 
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs", "--html-in-header", "katex-header.html"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 arrayvec = "0.7.0"
@@ -58,16 +58,3 @@ test-dev-graph = [
 circuit-params = ["halo2_proofs/circuit-params"]
 test-dependencies = ["proptest"]
 unstable = []
-
-[[bench]]
-name = "primitives"
-harness = false
-
-[[bench]]
-name = "poseidon"
-harness = false
-
-[[bench]]
-name = "sha256"
-harness = false
-required-features = ["unstable"]

@@ -2,6 +2,10 @@
 
 The formal path uses the baseline-local native CUDA/C++ project and its CPU backend for commitment, full GAT relation proving and independent verification. Inputs, models, resources, sources, binaries and results stay under this directory.
 
+Before building, follow [BLST_PROVENANCE.txt](third_party/BLST_PROVENANCE.txt)
+to acquire the pinned blst sources. Before starting a formal session, stage
+the generated caches and model exports at the paths in `configs/`.
+
 Run a new five-dataset session:
 
 ```bash
@@ -38,4 +42,4 @@ bash scripts/verify_single.sh configs/<session>_cora.cfg runs/<session>/cora_cpu
 
 The privacy claim is conditional on the native zero-knowledge masking/composition and Fiat–Shamir random-oracle assumptions for a semi-honest verifier. Registries are used within one inference session; no repeated registered-model, multi-session privacy guarantee is claimed. Private weights and model blinding material are authenticated on the prover side and omitted from verifier/collector file access.
 
-`run_matrix.sh` is a compatibility wrapper for the same five-dataset CPU entry. Development checks remain under `tests/`; formal execution does not use test fixtures.
+`run_matrix.sh` is a compatibility wrapper for the same five-dataset CPU entry.

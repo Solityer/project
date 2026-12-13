@@ -1,3 +1,0 @@
-CASE_ID=neighborhood_cora_independent_batched_kzg_kzg_witness_byte
-VERIFY_FUNCTION_EXCEPTION=failed to deserialize G1 point
-CASE_RESULT=exception

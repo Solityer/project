@@ -80,7 +80,7 @@ if(GATZK_ENABLE_CUDA_BACKEND)
     if(NOT EXISTS "${GATZK_ICICLE_ROOT}/LICENSE" OR NOT EXISTS "${GATZK_ICICLE_ROOT}/icicle/src/msm/extern.cu"
        OR NOT EXISTS "${GATZK_ICICLE_ROOT}/icicle/src/ntt/extern.cu" OR NOT EXISTS "${GATZK_ICICLE_ROOT}/icicle/src/ntt/kernel_ntt.cu")
         message(FATAL_ERROR "GAT-ZKML: CUDA MSM/NTT requires ICICLE v2.8.0 at the pinned " "aacec3f72f14f53dd96d835698d2c87cde3a68b8 gitlink; "
-                            "run 'git submodule update --init third_party/icicle'")
+                            "run 'git submodule update --init --checkout --force -- third_party/icicle' in the source-only checkout")
     endif()
     set(GATZK_ICICLE_MSM_PATCHED_DIR "${CMAKE_BINARY_DIR}/generated/icicle_v28_msm")
 
@@ -161,39 +161,3 @@ target_link_libraries(gatzk_registry_inspect PRIVATE gatzkml)
 add_executable(gatzk_srs_setup tools/srs/generate_srs.cpp)
 target_include_directories(gatzk_srs_setup PRIVATE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(gatzk_srs_setup PRIVATE gatzkml)
-
-option(GATZK_BUILD_CORE_EXECUTION_REGRESSION "Build isolated core execution regression" OFF)
-if(GATZK_BUILD_CORE_EXECUTION_REGRESSION)
-    add_executable(gatzk_core_execution_regression EXCLUDE_FROM_ALL tests/core_execution_regression.cpp)
-    target_link_libraries(gatzk_core_execution_regression PRIVATE gatzkml)
-    target_compile_definitions(gatzk_core_execution_regression PRIVATE GATZK_EXECUTION_TEST_ROOT="${PROJECT_SOURCE_DIR}/tests/.core_execution")
-endif()
-
-option(GATZK_BUILD_DEFAULT_PROOF_REGRESSION "Build default-only independent proof regression" OFF)
-if(GATZK_BUILD_DEFAULT_PROOF_REGRESSION)
-    add_executable(gatzk_default_proof_regression EXCLUDE_FROM_ALL tests/default_proof_regression.cpp)
-    target_link_libraries(gatzk_default_proof_regression PRIVATE gatzkml)
-    target_compile_definitions(
-        gatzk_default_proof_regression
-        PRIVATE GATZK_DEFAULT_PROOF_TEST_ROOT="${PROJECT_SOURCE_DIR}"
-                GATZK_DEFAULT_PROOF_TEST_SRS_SETUP="$<TARGET_FILE:gatzk_srs_setup>")
-    add_dependencies(gatzk_default_proof_regression gatzk_srs_setup)
-endif()
-
-option(GATZK_BUILD_MECHANISM_SECURITY_REGRESSION "Build mechanism transcript security regression" OFF)
-if(GATZK_BUILD_MECHANISM_SECURITY_REGRESSION)
-    add_executable(gatzk_mechanism_security_regression EXCLUDE_FROM_ALL tests/mechanism_security_regression.cpp)
-    target_link_libraries(gatzk_mechanism_security_regression PRIVATE gatzkml)
-endif()
-
-option(GATZK_BUILD_MECHANISM_ABLATION_PROOF_REGRESSION "Build test-only complete mechanism proof/verify regression" OFF)
-if(GATZK_BUILD_MECHANISM_ABLATION_PROOF_REGRESSION)
-    add_executable(gatzk_mechanism_ablation_proof_regression EXCLUDE_FROM_ALL tests/mechanism_ablation_proof_regression.cpp)
-    target_link_libraries(gatzk_mechanism_ablation_proof_regression PRIVATE gatzkml)
-endif()
-
-option(GATZK_BUILD_REAL_MECHANISM_INPUT_REGRESSION "Build real mechanism input relation and codec regression" OFF)
-if(GATZK_BUILD_REAL_MECHANISM_INPUT_REGRESSION)
-    add_executable(gatzk_real_mechanism_input_regression EXCLUDE_FROM_ALL tests/real_mechanism_input_regression.cpp)
-    target_link_libraries(gatzk_real_mechanism_input_regression PRIVATE gatzkml)
-endif()

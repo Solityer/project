@@ -17,8 +17,6 @@ windows_build()
   cmake -E remove_directory ${BUILD_DIR}
   cmake -E make_directory ${BUILD_DIR}
   cmake -H${SCRIPT_DIR} -B${BUILD_DIR} -A x64 \
-    -DBUILD_TESTING=ON \
-    -DMCL_BUILD_SAMPLE=ON \
     -DCMAKE_INSTALL_PREFIX=${BUILD_DIR}/install \
     -DMCL_DOWNLOAD_SOURCE=${DOWNLOAD_CYBOZULIB_EXT} ${CYBOZULIB_EXT_OPTION}
   cmake --build ${BUILD_DIR} --clean-first --config Release --parallel
@@ -29,8 +27,6 @@ linux_build()
   cmake -E remove_directory ${BUILD_DIR}
   cmake -E make_directory ${BUILD_DIR}
   cmake -H${SCRIPT_DIR} -B${BUILD_DIR} -DCMAKE_BUILD_TYPE=Release \
-    -DBUILD_TESTING=ON \
-    -DMCL_BUILD_SAMPLE=ON \
     -DMCL_USE_LLVM=ON \
     -DCMAKE_INSTALL_PREFIX=${BUILD_DIR}/install
   cmake --build ${BUILD_DIR} --clean-first -- -j
@@ -41,8 +37,6 @@ osx_build()
   cmake -E remove_directory ${BUILD_DIR}
   cmake -E make_directory ${BUILD_DIR}
   cmake -H${SCRIPT_DIR} -B${BUILD_DIR} -DCMAKE_BUILD_TYPE=Release \
-    -DBUILD_TESTING=ON \
-    -DMCL_BUILD_SAMPLE=ON \
     -DMCL_USE_LLVM=ON \
     -DCMAKE_INSTALL_PREFIX=${BUILD_DIR}/install
   cmake --build ${BUILD_DIR} --clean-first -- -j

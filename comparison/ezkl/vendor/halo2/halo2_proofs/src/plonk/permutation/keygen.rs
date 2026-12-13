@@ -304,7 +304,7 @@ impl Assembly {
             return Err(Error::BoundsFailure);
         }
 
-        // See book/src/design/permutation.md for a description of this algorithm.
+        // See the upstream Halo 2 Book section on the permutation argument for a description of this algorithm.
 
         let left_cell = self.cell_id(left_column, left_row);
         let right_cell = self.cell_id(right_column, right_row);

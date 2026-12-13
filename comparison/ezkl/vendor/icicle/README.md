@@ -35,9 +35,6 @@ ICICLE is a CUDA implementation of general functions widely used in ZKP.
 > [!NOTE]
 > Developers: We highly recommend reading our [documentation]
 
-> [!TIP]
-> Try out ICICLE by running some [examples] using ICICLE in C++ and our Rust bindings 
-
 ### Prerequisites
 
 - [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) version 12.0 or newer.
@@ -59,13 +56,12 @@ If you require more compute and have an interesting research project, we have [b
 
 ### Build systems
 
-ICICLE has three build systems.
+This copy contains the native core and Rust bindings.
 
 - [ICICLE core][ICICLE-CORE], C++ and CUDA
 - [ICICLE Rust][ICICLE-RUST] bindings, requires [Rust](https://www.rust-lang.org/) version 1.70 and above
-- [ICICLE Golang][ICICLE-GO] bindings, requires [Go](https://go.dev/) version 1.20 and above
 
-ICICLE core always needs to be built as part of the other build systems as it contains the core ICICLE primitives implemented in CUDA. Reference these guides for the different build systems, [ICICLE core guide][ICICLE-CORE-README], [ICICLE Rust guide][ICICLE-RUST-README] and [ICICLE Golang guide][ICICLE-GO-README].
+ICICLE core always needs to be built as part of the other build systems as it contains the core ICICLE primitives implemented in CUDA. Reference these guides for the different build systems, [ICICLE core guide][ICICLE-CORE-README] and [ICICLE Rust guide][ICICLE-RUST-README].
 
 ### Compiling ICICLE
 
@@ -73,21 +69,7 @@ Running ICICLE via Rust bindings is highly recommended and simple:
 - Clone this repo
   - go to our [Rust bindings][ICICLE-RUST]
   - Enter a [curve](./wrappers/rust/icicle-curves) implementation
-  - run `cargo build --release` to build or `cargo test` to build and execute tests
-
-In any case you would want to compile and run core icicle c++ tests, just follow these setps:
-- Clone this repo
-  - go to [ICICLE core][ICICLE-CORE]
-  - execute the small [script](https://github.com/ingonyama-zk/icicle/tree/main/icicle#running-tests) to compile via cmake and run c++ and cuda tests
-
-## Docker
-
-We offer a simple Docker container so you can simply run ICICLE without setting everything up locally.
-
-```
-docker build -t <name_of_your_choice> .
-docker run --gpus all -it <name_of_your_choice> /bin/bash
-```
+  - run `cargo build --release` to build
 
 ## Contributions
 
@@ -133,10 +115,10 @@ ICICLE is distributed under the terms of the MIT License.
 See [LICENSE-MIT][LMIT] for details.
 
 <!-- Begin Links -->
-[BLS12-381]: ./icicle/curves/
-[BLS12-377]: ./icicle/curves/
-[BN254]: ./icicle/curves/
-[BW6-671]: ./icicle/curves/
+[BLS12-381]: ./icicle/include/curves/
+[BLS12-377]: ./icicle/include/curves/
+[BN254]: ./icicle/include/curves/
+[BW6-671]: ./icicle/include/curves/
 [NVCC]: https://docs.nvidia.com/cuda/#installation-guides
 [LMIT]: ./LICENSE
 [DISCORD]: https://discord.gg/Y4SkbDf2Ff
@@ -148,11 +130,8 @@ See [LICENSE-MIT][LMIT] for details.
 [GRANT_PROGRAM]: https://medium.com/@ingonyama/icicle-for-researchers-grants-challenges-9be1f040998e
 [ICICLE-CORE]: ./icicle/
 [ICICLE-RUST]: ./wrappers/rust/
-[ICICLE-GO]: ./wrappers/golang/
 [ICICLE-CORE-README]: ./icicle/README.md
 [ICICLE-RUST-README]: ./wrappers/rust/README.md
-[ICICLE-GO-README]: ./wrappers/golang/README.md
 [documentation]: https://dev.ingonyama.com/icicle/overview
-[examples]: ./examples/
 
 <!-- End Links -->

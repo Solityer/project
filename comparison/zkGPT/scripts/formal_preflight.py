@@ -2,7 +2,7 @@
 """Check native build capability, per-dataset files and source-derived capacity.
 
 Only actual dataset proofs and separate native verification produce formal
-results. Development proof closure is checked independently under tests/.
+results.
 """
 
 from __future__ import annotations
@@ -1023,7 +1023,6 @@ def main(argv: Sequence[str]) -> int:
         "readiness_scope": "formal_execution_preconditions",
         "static_checks_passed": not blockers and selected_capacity_ready,
         "development_e2e_checked": False,
-        "development_e2e_check": "tests/check_formal_closure.py (separate development evidence)",
         "formal_results_complete": False,
         "blockers": blockers,
         "formal_datasets_started": False,

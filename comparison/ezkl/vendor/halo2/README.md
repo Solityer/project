@@ -2,8 +2,6 @@
 
 ## [Documentation](https://privacy-scaling-explorations.github.io/halo2/halo2_proofs)
 
-For experimental features `privacy-scaling-explorations/halo2` fork adds, please refer to [`experimental-features.md`](./book/src/user/experimental-features.md).
-
 ## Minimum Supported Rust Version
 
 Requires Rust **1.65.0** or higher.

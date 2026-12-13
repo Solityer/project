@@ -21,31 +21,13 @@ replaced by a guessed commit or a fabricated digest. Formal release remains
 blocked until the operator records the exact upstream source identity and
 locks the resolved dependency graph.
 
-## Current source and canonical resource snapshots
+## Source and resource identity
 
-The source digest below is a historical snapshot from this record's earlier
-state; it is stale after the GAT geometry, native Halo2 storage, setup/prove
-gates, and runner receipt changes listed below. Do not use it to authenticate a
-current artifact. `scripts/formal_common.py::source_tree_hash()` computes the
-current baseline-local identity at build/run time from canonical relative
-paths and file SHA-256, including `src/`, `gat_adapter/`, `.cargo/`, `vendor/`,
-`scripts/*.py`, `scripts/*.sh`, `Cargo.toml`, `Cargo.lock`, `build.rs`, and
-`rust-toolchain`. The resource digest below is the last recorded manifest
-snapshot and must be compared against the current run receipt.
-
-| object | identity |
-| --- | --- |
-| source tree hash | historical only; stale pending the next source-matched build receipt |
-| resource manifest hash | `82f905232afc6f1690b4f30df7ab212ffe74602b79080a305a6af378674d80fc` |
-| canonical resource files | `59` |
-| canonical resource bytes | `202007204` |
-| canonical manifest source snapshot | local project commit `07d35a2edf69085bc2047dcf138bf1768ba8e671`, tree `3fc5e857e8973076da3120b4695ad87267f68878` |
-
-The canonical resource set is baseline-local and is copied from the main
-project only as a read-only staging source. It contains the five dataset/cache
-sets, five checkpoint bundles, and the shared quantization configuration. No
-SRS, test asset, dummy/generated SRS, reduced SRS, placeholder hash, or
-`qat_best_logits` file is accepted as a canonical resource.
+`scripts/formal_common.py::source_tree_hash()` hashes the source files that
+form the local build input. The formal GAT flow also requires a staged
+canonical input pack and its authenticated origin manifest. The resource
+preparation script validates that manifest and refreshes the derived table
+and ledger records.
 
 ## Cargo dependency provenance
 
@@ -125,13 +107,13 @@ missing adapter wire-up as success.
 2. Several Cargo dependencies use branch selectors. A baseline-local
    `Cargo.lock` is present and included in the dynamic source identity; each
    formal build receipt must still identify the exact resolved graph used.
-3. This checkout currently contains `resources/native_srs/kzg26.srs` and a
-   five-dataset manifest whose entries claim the native source SHA-256 was
-   verified. This provenance note does not independently rehash that 8 GiB
-   file; a fresh formal session reauthenticates it against the pinned native
-   hash source and refreshes/provisions only through `provision_srs.py` if
-   needed. Generated, dummy, reduced, and fabricated SRS material remains
-   rejected.
+3. A fresh formal session authenticates `resources/native_srs/kzg26.srs`
+   against the pinned native SHA-256. When the file or its five-dataset
+   manifest needs provisioning, the session calls `scripts/provision_srs.py`
+   to fetch and authenticate the official SRS and write the manifest. The
+   standalone provisioner is also the preparation entry point for preflight
+   and resume sessions. Generated, dummy, reduced, and fabricated SRS
+   material remains rejected.
 4. A formal run requires the adapter-generated contract, identity-bound
    settings/compiled circuit/PK/VK artifacts, external public statement/Y, and
    real GPU ICICLE/CUDA evidence. Static capacity and native keygen receipts do

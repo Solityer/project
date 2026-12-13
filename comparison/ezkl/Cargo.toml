@@ -144,64 +144,6 @@ shellexpand = "3.1.0"
 runner = 'wasm-bindgen-test-runner'
 
 
-[[bench]]
-name = "zero_finder"
-harness = false
-
-[[bench]]
-name = "accum_dot"
-harness = false
-
-
-[[bench]]
-name = "accum_sum"
-harness = false
-
-[[bench]]
-name = "pairwise_add"
-harness = false
-
-
-[[bench]]
-name = "pairwise_pow"
-harness = false
-
-[[bench]]
-name = "poseidon"
-harness = false
-
-[[bench]]
-name = "accum_einsum_matmul"
-harness = false
-
-
-[[bench]]
-name = "accum_conv"
-harness = false
-
-
-[[bench]]
-name = "accum_sumpool"
-harness = false
-
-
-[[bench]]
-name = "sigmoid"
-harness = false
-
-[[bench]]
-name = "relu_lookupless"
-harness = false
-
-[[bench]]
-name = "accum_matmul_sigmoid"
-harness = false
-
-
-[[bench]]
-name = "accum_matmul_sigmoid_overflow"
-harness = false
-
 [[bin]]
 name = "ezkl"
 test = false

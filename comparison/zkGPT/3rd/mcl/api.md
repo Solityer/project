@@ -1,27 +1,5 @@
 # C/C++ API
 
-## Minimum sample
-
-A sample demonstrating BLS12-381 usage:
-
-### C
-[sample/pairing_c.c](sample/pairing_c.c)
-
-```bash
-cd mcl
-make -j4
-make bin/pairing_c.exe && bin/pairing_c.exe
-```
-
-### C++
-[sample/pairing.cpp](sample/pairing.cpp)
-
-```bash
-cd mcl
-make -j4
-make bin/pairing.exe && bin/pairing.exe
-```
-
 ## Header and libraries
 
 ### C

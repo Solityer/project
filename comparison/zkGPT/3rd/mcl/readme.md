@@ -112,14 +112,6 @@ Open `mcl.sln` and build it.
 
 see `cmake .. -LA`.
 
-## tests
-make test binaries in `./bin`.
-```
-cmake .. -DBUILD_TESTING=ON
-make -j4
-```
-
-
 ## How to make from src/{base,bint}{32,64}.ll
 
 clang (clang-cl on Windows) is necessary to build files with a suffix ll.
@@ -133,40 +125,13 @@ clang (clang-cl on Windows) is necessary to build files with a suffix ll.
 
 These files may be going to be unified in the future.
 
-## How to test of BLS12-381 pairing
-
-```
-# C
-make bin/bn_c384_256_test.exe && bin/bn_c384_256_test.exe
-
-# C++
-make bin/bls12_test.exe && bin/bls12_test.exe
-```
-
 ### How to make a library for BLS12-381 without Xbyak
 On x64 environment, mcl uses JIT code, but if you want to avoid them,
 
 ```
 make lib/libmcl.a MCL_STATIC_CODE=1 -j
-# test of pairing
-make test_static
 ```
 The generated library supports only *BLS12_381* and requires compiler options `-DMCL_FP_BIT=384 -DMCL_STATIC_CODE`.
-
-## How to profile on Linux
-
-### Use perf
-```
-make MCL_USE_PROF=1 bin/bls12_test.exe
-env MCL_PROF=1 bin/bls12_test.exe
-```
-
-### Use Intel VTune profiler
-Suppose VTune is installed in `/opt/intel/vtune_amplifier/`.
-```
-make MCL_USE_PROF=2 bin/bls12_test.exe
-env MCL_PROF=2 bin/bls12_test.exe
-```
 
 ## How to build on 32-bit x86 Linux
 
@@ -187,7 +152,6 @@ make ARCH=x86 LLVM_VER=-14 GMP_DIR=<install dir>
 ```
 make -f Makefile.cross BIT=32 TARGET=armv7l
 sudo apt install g++-arm-linux-gnueabi
-arm-linux-gnueabi-g++ sample/pairing.cpp -O3 -DNDEBUG -I ./include/ lib/libmcl.a -DMCL_FP_BIT=384
 env QEMU_LD_PREFIX=/usr/arm-linux-gnueabi/ qemu-arm ./a.out
 ```
 
@@ -263,17 +227,6 @@ cmake --build build --config Release
 - Remark: Since I'm not familiar with cmake and don't have an ARM64 Windows environment,
 the CMakeLists-arm64.txt for ARM64 is currently a separate file.
 I would like to merge it with CMakeLists.txt in the future.
-
-# C# test
-
-```
-cd mcl
-mklib dll
-cd ffi/cs
-dotnet build mcl.sln
-cd ../../bin
-../ffi/cs/test/bin/Debug/netcoreapp3.1/test.exe
-```
 
 # How to build for wasm(WebAssembly)
 mcl supports emcc (Emscripten) and `test/bn_test.cpp` runs on browers such as Firefox, Chrome and Edge.

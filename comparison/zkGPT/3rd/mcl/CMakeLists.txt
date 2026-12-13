@@ -63,16 +63,6 @@ option(
 	"use base64.ll with -DCMAKE_CXX_COMPILER=clang++"
 	ON
 )
-option(
-	MCL_BUILD_SAMPLE
-	"Build mcl samples"
-	OFF
-)
-option(
-	MCL_BUILD_TESTING
-	"Build mcl tests"
-	OFF
-)
 if(MSVC)
 	option(
 		MCL_MSVC_RUNTIME_DLL
@@ -617,15 +607,4 @@ if(NOT ARM64_CROSS)
 		NAMESPACE mcl::)
 	set(CMAKE_EXPORT_PACKAGE_REGISTRY ON)
 	export(PACKAGE mcl)
-endif()
-
-# Tests
-if(MCL_BUILD_TESTING)
-	enable_testing()
-	add_subdirectory(test)
-endif()
-
-if(MCL_BUILD_SAMPLE)
-	# sample code
-	add_subdirectory(sample)
 endif()

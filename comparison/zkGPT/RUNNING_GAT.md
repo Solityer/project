@@ -1,5 +1,9 @@
 # Running the zkGPT GAT comparison
 
+Stage the dataset caches, exported model bundles and integrity sidecars
+under `baseline-local/` before launching an experiment. The static dataset
+and quantization definitions are in `baseline-local/configs/`.
+
 Start the complete five-dataset experiment in the background:
 
 ```bash

@@ -17,10 +17,11 @@ zkGAT 对图注意力网络（Graph Attention Network，GAT）的推理计算生
 
 构建 CUDA 证明计算路径需要 Linux、NVIDIA GPU、兼容的 CUDA 工具包、C++20 编译器、CMake 3.24 或更高版本、GNU Make、Python 3、OpenSSL 开发文件，以及构建 MCL 组件所需的 LLVM 工具链。CUDA 构建使用固定版本的 ICICLE 子模块。
 
-在仓库根目录初始化 ICICLE 子模块并构建：
+在纯源码工作树首次构建前，获取固定版本的 MCL 和 ICICLE。CUDA 构建需要两者，CPU 构建只需要 MCL。
 
 ```bash
-git submodule update --init third_party/icicle
+bash scripts/fetch_mcl.sh
+git submodule update --init --checkout --force -- third_party/icicle
 cmake -S . -B build_cuda -DCMAKE_BUILD_TYPE=Release -DGATZK_ENABLE_CUDA_BACKEND=ON
 cmake --build build_cuda --parallel 2 --target gatzk_run gatzk_mechanism gatzk_srs_setup gatzk_registry_register
 ```
@@ -39,15 +40,17 @@ python3 scripts/prepare_ppi.py --data-root data/ppi --output-root data/cache/ppi
 python3 scripts/prepare_ogbn_arxiv.py --project-root . --data-root data
 ```
 
-每个数据集的配置文件指定模型参数包和 SRS 的位置。模型参数包由训练 checkpoint 导出并验证；例如，准备 Cora 参数包：
+每个数据集的配置文件指定模型参数包和 SRS 的位置。运行前，用 `scripts/train_planetoid_gat.py`、`scripts/train_ppi_gat.py` 和 `scripts/train_ogbn_arxiv_gat.py` 准备检查点，再用以下命令导出和验证参数包：
 
 ```bash
-python3 scripts/train_planetoid_gat.py --config configs/cora_secure.cfg
-python3 scripts/export_torch_gat_bundle.py --checkpoint artifacts/checkpoints/cora_gat/best_model.pt --output-dir artifacts/checkpoints/cora_gat
-python3 scripts/check_checkpoint_bundle.py --bundle-dir artifacts/checkpoints/cora_gat --dataset cora
+for dataset in cora citeseer pubmed ppi ogbn_arxiv; do
+  bundle="artifacts/checkpoints/${dataset}_gat"
+  python3 scripts/export_torch_gat_bundle.py --checkpoint "$bundle/best_model.pt" --output-dir "$bundle" || exit
+  python3 scripts/check_checkpoint_bundle.py --bundle-dir "$bundle" --dataset "$dataset" || exit
+done
 ```
 
-以下命令为当前 Cora 配置生成 SRS：
+以 Cora 为例，可以使用以下命令生成和验证 SRS：
 
 ```bash
 mkdir -p artifacts/srs
@@ -56,17 +59,19 @@ build_cuda/gatzk_srs_setup ceremony artifacts/srs/cora_formal_srs artifacts/srs/
 build_cuda/gatzk_srs_setup validate artifacts/srs/cora_formal_srs cora_formal_srs
 ```
 
-注册 Cora 验证参数，并将命令输出的 `candidate_registry_digest` 填入 `configs/cora_secure.cfg` 的 `verifier_registry_digest` 项：
+使用准备好的 SRS、模型参数包和规范数据缓存生成验证器注册文件：
 
 ```bash
-build_cuda/gatzk_registry_register --config configs/cora_secure.cfg
+for dataset in cora citeseer pubmed ppi ogbn_arxiv; do
+  build_cuda/gatzk_registry_register --config "configs/${dataset}_secure.cfg" || exit
+done
 ```
 
-其他数据集使用对应的训练脚本和配置。模型参数包保存于 `artifacts/checkpoints/<dataset>_gat/`，SRS 保存于 `artifacts/srs/<dataset>_formal_srs/`；SRS 配置位于 `configs/srs_<dataset>_max_envelope.cfg`。
+模型参数包保存于 `artifacts/checkpoints/<dataset>_gat/`，SRS 保存于 `artifacts/srs/<dataset>_formal_srs/`，SRS 配置位于 `configs/srs_<dataset>_max_envelope.cfg`。正式入口按对应配置中的摘要核验输入。使用新仪式和训练产物开展后续实验时，需准备与本次输入对应的实验配置。
 
 ## 运行方法
 
-准备好 Cora 数据缓存、模型参数包和 SRS，并完成验证器注册与摘要回填后，在仓库根目录运行单个推理证明：
+准备好 Cora 数据缓存、模型参数包和 SRS，生成验证器注册文件并核对摘要后，在仓库根目录运行单个推理证明：
 
 ```bash
 build_cuda/gatzk_run cora
