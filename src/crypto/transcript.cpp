@@ -1,4 +1,4 @@
-#include "gatzk/crypto/transcript.hpp"
+#include "crypto/transcript.hpp"
 
 #include <array>
 #include <cstdint>

@@ -1,6 +1,6 @@
-#include "gatzk/mechanism/internal.hpp"
+#include "mechanism/internal.hpp"
 
-#include "gatzk/algebra/vector_ops.hpp"
+#include "algebra/vector_ops.hpp"
 
 #include <algorithm>
 #include <chrono>

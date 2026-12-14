@@ -1,4 +1,5 @@
-#include "gatzk/algebra/eval_backend.hpp"
+#include "util/cpu_threads.hpp"
+#include "algebra/eval_backend.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -9,8 +10,8 @@
 #include <stdexcept>
 #include <thread>
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/util/route2.hpp"
+#include "algebra/vector_ops.hpp"
+#include "util/route2.hpp"
 
 namespace gatzk::algebra
 {
@@ -316,7 +317,7 @@ namespace gatzk::algebra
             value.clear();
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         const auto total_terms = domain_->size * row_count;
         if (route2.parallel_fft && cpu_count > 1 && domain_->size >= 1024 && total_terms >= 16384)
         {
@@ -700,7 +701,7 @@ namespace gatzk::algebra
             throw std::runtime_error("CUDA rotated multi-evaluation kernel failed; refusing silent CPU fallback");
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         const auto total_terms = domain_->size * row_count * point_count;
         if (route2.parallel_fft && cpu_count > 1 && domain_->size >= 1024 && total_terms >= 32768)
         {

@@ -25,8 +25,8 @@ CACHE_FILE = BUILD / "CMakeCache.txt"
 COMPILE_COMMANDS = BUILD / "compile_commands.json"
 BINARY = BUILD / "bin/gatzk_supplementary"
 CORE_LIBRARY = BUILD / "gatzk-core/libgatzkml.a"
-CORE_HEADER = BUILD / "generated/gatzk/build_provenance.hpp"
-CORE_MANIFEST = BUILD / "generated/gatzk/source_manifest.json"
+CORE_HEADER = BUILD / "generated/build_provenance.hpp"
+CORE_MANIFEST = BUILD / "generated/source_manifest.json"
 BUILD_LOG = SUPPLEMENT / "logs/build/protocol_final_freeze_build.log"
 
 

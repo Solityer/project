@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-#include "gatzk/algebra/field.hpp"
+#include "algebra/field.hpp"
 
 namespace gatzk::protocol::internal
 {

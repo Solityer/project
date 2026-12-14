@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "gatzk/mechanism/runtime.hpp"
+#include "mechanism/runtime.hpp"
 
 namespace gatzk::mechanism::internal
 {

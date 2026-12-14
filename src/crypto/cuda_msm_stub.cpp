@@ -1,4 +1,4 @@
-#include "gatzk/crypto/cuda_msm.hpp"
+#include "crypto/cuda_msm.hpp"
 
 namespace gatzk::crypto
 {

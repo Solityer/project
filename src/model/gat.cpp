@@ -1,5 +1,6 @@
-#include "gatzk/model/gat.hpp"
-#include "gatzk/util/config.hpp"
+#include "util/cpu_threads.hpp"
+#include "model/gat.hpp"
+#include "util/config.hpp"
 
 #include <algorithm>
 #include <array>
@@ -740,7 +741,7 @@ namespace gatzk::model
 
         std::size_t forward_worker_budget(std::size_t requested_worker_count = 0)
         {
-            const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             const auto requested = requested_worker_count == 0 ? hardware_workers : std::min(requested_worker_count, hardware_workers);
 

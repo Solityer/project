@@ -1,4 +1,4 @@
-#include "gatzk/protocol/verifier_context.hpp"
+#include "protocol/verifier_context.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,9 +13,9 @@
 #include <string_view>
 #include <unordered_set>
 
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/data/loader.hpp"
-#include "gatzk/protocol/schema.hpp"
+#include "protocol/challenges.hpp"
+#include "data/loader.hpp"
+#include "protocol/schema.hpp"
 
 namespace gatzk::protocol
 {

@@ -1,4 +1,4 @@
-#include "gatzk/data/loader.hpp"
+#include "data/loader.hpp"
 
 #include <algorithm>
 #include <cmath>

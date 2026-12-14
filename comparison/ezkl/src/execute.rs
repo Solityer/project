@@ -3390,7 +3390,7 @@ fn gat_prepare(
     let srs_sha256 = require_formal_srs_with_context(&srs_path, &mut srs_digests, skip_provenance)?;
     let backend = gat_backend(gpu)?;
     match phase {
-        GatPreparePhase::Admission => gat_prepare_admission(loaded, output_dir),
+        GatPreparePhase::Admission => gat_prepare_admission(loaded, output_dir, gpu),
         GatPreparePhase::Setup => {
             gat_prepare_setup(loaded, output_dir, srs_path, srs_sha256, gpu, admission_dir)
         }
@@ -3588,16 +3588,12 @@ fn configure_canonical_constraint_system(circuit: &GraphCircuit) -> plonk::Const
 
 struct NativeMvLookupShape {
     argument_count: u64,
-    // These counters are serialized into the GPU-only Admission document.
-    #[cfg_attr(not(feature = "gpu-accelerated"), allow(dead_code))]
     query_polynomial_count: u64,
-    #[cfg_attr(not(feature = "gpu-accelerated"), allow(dead_code))]
     max_query_polynomials_per_argument: u64,
     table_cardinality_upper_bounds: Vec<u64>,
     argument_table_group_indices: Vec<u64>,
 }
 
-#[cfg(feature = "gpu-accelerated")]
 fn shape_scalar_elements(shapes: &[Vec<usize>]) -> Result<u64, EZKLError> {
     shapes.iter().try_fold(0u64, |total, shape| {
         let elements = shape.iter().try_fold(1u64, |count, dimension| {
@@ -3809,11 +3805,22 @@ fn cap_native_selector_resource_shape(
     Ok(shape)
 }
 
-#[cfg(feature = "gpu-accelerated")]
 fn gat_prepare_admission(
     loaded: crate::gat_adapter::LoadedGat,
     output_dir: PathBuf,
+    gpu: bool,
 ) -> Result<String, EZKLError> {
+    #[cfg(feature = "gpu-accelerated")]
+    let device_capacity = if gpu {
+        Some(halo2_proofs::icicle::device_capacity_identity()
+            .map_err(|error| format!("native GAT CUDA memory identity failed: {}", error))?)
+    } else {
+        None
+    };
+    #[cfg(not(feature = "gpu-accelerated"))]
+    if gpu {
+        return Err("GPU admission requires the matching GPU-capable native binary".into());
+    }
     let output_path = output_dir.join("admission.json");
     let settings_path = output_dir.join("settings.json");
     for path in [&output_path, &settings_path] {
@@ -4096,8 +4103,6 @@ fn gat_prepare_admission(
         >,
     >>();
     let fft_parallel_thread_count = halo2_proofs::fft::parallel_thread_count();
-    let device_capacity = halo2_proofs::icicle::device_capacity_identity()
-        .map_err(|error| format!("native GAT CUDA memory identity failed: {}", error))?;
     let (
         size_of_mv_lookup_prepared_bytes,
         size_of_mv_lookup_prepared_table_bytes,
@@ -4128,7 +4133,7 @@ fn gat_prepare_admission(
             .ok_or_else(|| "native permutation grand-product mapped bank size overflow".to_string())?,
     )
     .map_err(|_| "native permutation grand-product mapped bank exceeds u64".to_string())?;
-    let memory_model = serde_json::json!({
+    let mut memory_model = serde_json::json!({
         "schema": "ezkl-halo2-static-envelope-v22",
         "evidence_kind": "source_derived_upper_bounds_and_configured_geometry",
         "coverage": "configured_geometry_and_source_upper_bounds_before_native_synthesis; actual_vk_pk_census_is_authenticated_by_setup_receipt",
@@ -4238,9 +4243,6 @@ fn gat_prepare_admission(
         "advice_event_latest_element_bytes": std::mem::size_of::<u64>(),
         "advice_event_log_bound_evidence_kind": "configured-domain-upper-per-advice-column-v1",
         "advice_event_phase_materialization_order": "per-phase-encoded-bytes-descending-index-ascending-v1",
-        "cuda_uuid": device_capacity.0,
-        "cuda_free_bytes_at_admission": device_capacity.1,
-        "cuda_total_memory_bytes": device_capacity.2,
         "selector_activation_bitmap_bytes_upper": selector_activation_bitmap_bytes,
         "selector_activation_storage_bytes_upper": selector_activation_storage_bytes_upper,
         "selector_activation_storage_kind": "rle_bitmap_hybrid_v1",
@@ -4266,6 +4268,18 @@ fn gat_prepare_admission(
         "native_successor_read_cache_bytes": halo2_proofs::poly::NATIVE_SUCCESSOR_READ_CACHE_BYTES,
         "native_target_bitmap_fixed_cache_bytes": halo2_proofs::poly::NATIVE_TARGET_BITMAP_FIXED_CACHE_BYTES,
     });
+    let memory_fields = memory_model.as_object_mut().expect("native admission memory model is an object");
+    #[cfg(feature = "gpu-accelerated")]
+    if let Some((uuid, free, total)) = device_capacity {
+        memory_fields.insert("cuda_uuid".into(), JsonValue::from(uuid));
+        memory_fields.insert("cuda_free_bytes_at_admission".into(), JsonValue::from(free));
+        memory_fields.insert("cuda_total_memory_bytes".into(), JsonValue::from(total));
+    }
+    if !gpu {
+        memory_fields.retain(|key, _| !key.starts_with("icicle_"));
+        memory_fields.insert("backend".into(), JsonValue::from("cpu"));
+        memory_fields.insert("host_available_bytes_at_admission".into(), JsonValue::from(native_mem_available_bytes()?));
+    }
     println!(
         "EZKL_NATIVE_PHASE DONE stage=configure_constraint_system dataset={} elapsed_ms={:.3} advice={} fixed={} instance={} selectors={} lookups={} shuffles={} permutation_columns={} blinding_factors={}",
         loaded.dataset,
@@ -4329,14 +4343,6 @@ fn gat_prepare_admission(
     info!("native GAT admission: {}", admission);
     std::fs::write(&output_path, serde_json::to_vec_pretty(&admission)?)?;
     Ok(output_path.display().to_string())
-}
-
-#[cfg(not(feature = "gpu-accelerated"))]
-fn gat_prepare_admission(
-    _loaded: crate::gat_adapter::LoadedGat,
-    _output_dir: PathBuf,
-) -> Result<String, EZKLError> {
-    Err("native formal GAT admission requires the authenticated GPU build".into())
 }
 
 fn native_admission_relation_identity(loaded: &crate::gat_adapter::LoadedGat) -> Result<JsonValue, EZKLError> {
@@ -6792,6 +6798,7 @@ struct AuthenticatedNativeProveBudget {
     fixed_aggregate_cache: halo2_proofs::poly::kzg::multiopen::NativeShplonkFixedAggregateCacheLimits,
 }
 
+#[cfg(feature = "gpu-accelerated")]
 fn authenticated_native_prove_backing_budget(
     output_dir: &Path,
     compiled_circuit_path: &Path,
@@ -7745,7 +7752,10 @@ pub(crate) fn prove(
     } else {
         None
     };
-    let native_prove_backing_budget = if formal_srs_sha256.is_some() {
+    let formal_gpu_prove = formal_srs_sha256.is_some()
+        && std::env::var("EZKL_GAT_BACKEND").unwrap_or_else(|_| "cpu".into()) == "gpu";
+    #[cfg(feature = "gpu-accelerated")]
+    let native_prove_backing_budget = if formal_gpu_prove {
         let output_dir = pk_path
             .parent()
             .ok_or_else(|| "formal proving key has no output directory".to_string())?;
@@ -7757,8 +7767,8 @@ pub(crate) fn prove(
     } else {
         None
     };
-    let formal_gpu_prove = formal_srs_sha256.is_some()
-        && std::env::var("EZKL_GAT_BACKEND").unwrap_or_else(|_| "cpu".into()) == "gpu";
+    #[cfg(not(feature = "gpu-accelerated"))]
+    let native_prove_backing_budget: Option<AuthenticatedNativeProveBudget> = None;
     #[cfg(feature = "gpu-accelerated")]
     let _native_prove_ntt_scope = if formal_gpu_prove {
         halo2_proofs::icicle::reset_execution_operation_stats();

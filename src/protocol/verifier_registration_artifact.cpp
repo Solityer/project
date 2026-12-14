@@ -1,4 +1,4 @@
-#include "gatzk/protocol/verifier_context.hpp"
+#include "protocol/verifier_context.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,7 +13,7 @@
 #include <string_view>
 #include <unordered_set>
 
-#include "gatzk/algebra/polynomial.hpp"
+#include "algebra/polynomial.hpp"
 
 namespace gatzk::protocol
 {

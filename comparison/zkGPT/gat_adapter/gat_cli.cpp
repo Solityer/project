@@ -32,6 +32,8 @@ struct Options {
     std::string backend;
     std::string baseline_root = ".";
     std::string config;
+    std::string quant_config = "baseline-local/configs/quantization_scale_chain.cfg";
+    std::string integer_logits;
     std::string registration;
     std::string com_w_secret;
     std::string formal_session_id;
@@ -112,6 +114,8 @@ struct Record {
     double artifact_wire_self_check_ms = 0.0;
     double artifact_write_ms = 0.0;
     double artifact_readback_ms = 0.0;
+    double inference_proof_request_ms = 0.0;
+    bool streamed_integer_logits_match = false;
 };
 
 struct CapacityResourceSnapshot {
@@ -591,6 +595,7 @@ void write_result(const std::string& path, const Record& record) {
     out << "  \"proof_message_bytes\": " << record.proof_message_bytes << ",\n";
     out << "  \"proof_size_bytes\": " << record.proof_size_bytes << ",\n";
     out << "  \"artifact_size_bytes\": " << record.artifact_size_bytes << ",\n";
+    json_bool(out, "streamed_integer_logits_match", record.streamed_integer_logits_match);
     out << "  \"timing_ms\": {\n";
     out << "    \"load\": " << std::setprecision(17) << record.load_ms << ",\n";
     out << "    \"registration\": " << record.registration_ms << ",\n";
@@ -610,7 +615,8 @@ void write_result(const std::string& path, const Record& record) {
     out << "    \"initial_commitment_blinding_prepare\": " << record.initial_commitment_blinding_prepare_ms << ",\n";
     out << "    \"serialize\": " << record.serialize_ms << ",\n";
     out << "    \"artifact_wire_self_check\": " << record.artifact_wire_self_check_ms << ",\n";
-    out << "    \"artifact_write\": " << record.artifact_write_ms << "\n";
+    out << "    \"artifact_write\": " << record.artifact_write_ms << ",\n";
+    out << "    \"inference_proof_request\": " << record.inference_proof_request_ms << "\n";
     out << "  }\n";
     out << "}\n";
     write_text(path, out.str());
@@ -1067,6 +1073,10 @@ Options parse_options(int argc, char** argv) {
             options.baseline_root = argv[++i];
         } else if (arg == "--config" && i + 1 < argc) {
             options.config = argv[++i];
+        } else if (arg == "--quant-config" && i + 1 < argc) {
+            options.quant_config = argv[++i];
+        } else if (arg == "--integer-logits" && i + 1 < argc) {
+            options.integer_logits = argv[++i];
         } else if (arg == "--registration" && i + 1 < argc) {
             options.registration = argv[++i];
         } else if (arg == "--com-w-secret" && i + 1 < argc) {
@@ -1102,6 +1112,8 @@ Options parse_options(int argc, char** argv) {
     if (options.capacity_only && options.capacity_profile_only)
         throw std::runtime_error("formal capacity admission and analysis-only capacity profile are separate modes");
     const bool capacity_mode = options.capacity_only || options.capacity_profile_only;
+    if (!options.integer_logits.empty() && (options.backend != "cpu" || options.register_only || capacity_mode || options.defer_self_verify))
+        throw std::runtime_error("ordinary integer logits require an independent CPU forward invocation");
     if (options.defer_self_verify && (options.register_only || capacity_mode))
         throw std::runtime_error("deferred verification applies only to proof runs");
     if (options.config.empty()) options.config = "baseline-local/configs/" + options.dataset + "_secure.cfg";
@@ -1113,6 +1125,7 @@ void print_help() {
                  "--backend <cpu|gpu> [--baseline-root <zkGPT-root>] [--config <baseline-relative.cfg>] "
                  "[--registration <baseline-relative.json>] [--com-w-secret <baseline-relative.secret>]\n"
                  "       gat_cli ... --register-only\n"
+                 "       gat_cli ... --backend cpu --integer-logits <baseline-relative.txt> [--quant-config <baseline-relative.cfg>]\n"
                  "       gat_cli --capacity-only --dataset <...> --backend cpu [--baseline-root <zkGPT-root>] [--config <...>]\n"
                  "       gat_cli --capacity-profile-only --dataset <...> --backend cpu [--baseline-root <zkGPT-root>] [--config <...>]\n"
                  "       --defer-self-verify leaves a pending result for the formal runner's independent verifier.\n"
@@ -1187,7 +1200,7 @@ int main(int argc, char** argv) {
         if (cache_rel.empty() || bundle_rel.empty()) throw std::runtime_error("config is missing baseline-local cache/checkpoint paths");
         const std::string cache_dir = local_path(root, cache_rel + "/" + options.dataset, "cache");
         const std::string bundle_dir = local_path(root, bundle_rel, "checkpoint bundle");
-        const std::string quant_path = local_path(root, "baseline-local/configs/quantization_scale_chain.cfg", "quantization config");
+        const std::string quant_path = local_path(root, options.quant_config, "quantization config");
         QuantConfig quant = QuantConfig::load(quant_path);
         if (quant.quant_cfg_id != config.get("quant_cfg_id")) throw std::runtime_error("quantization config identity mismatch");
 
@@ -1388,12 +1401,31 @@ int main(int argc, char** argv) {
         Tensor2D loaded_features = load_features(cache_dir, config, quant, loaded_graph);
         Model model = Model::load(bundle_dir);
         model.validate_identity(config);
+        if (!options.integer_logits.empty()) {
+            const auto forward = run_forward(loaded_graph, loaded_features, model, quant);
+            if (!forward.trace.relation_ok) throw std::runtime_error("ordinary GAT forward failed the native exact relation");
+            write_logits(local_path(root, options.integer_logits, "ordinary integer logits"), forward.logits);
+            std::cout << "INTEGER_FORWARD_OK dataset=" << options.dataset << " nodes=" << forward.logits.rows
+                      << " classes=" << forward.logits.cols << '\n';
+            return 0;
+        }
         const StaticTables tables = StaticTables::build(quant);
         if (!tables.authenticate()) throw std::runtime_error("canonical static table authentication failed");
         record.full_dataset_identity = "canonical:" + options.dataset;
         record.checkpoint_identity = "baseline-local/checkpoints/" + options.dataset + "_gat/integrity.sha256";
         record.cache_identity = "baseline-local/data/cache/" + options.dataset + "/integrity.sha256";
         record.load_ms = elapsed_ms(load_begin, Clock::now());
+
+        const auto registration_begin = Clock::now();
+        ModelRegistration registration = read_registration(registration_file, options.dataset);
+        require_owner_secret_file(com_w_secret_file);
+        Fr com_w_blinder;
+        std::string secret_reason;
+        if (!read_prover_commitment_secret(registration, com_w_secret_file, com_w_blinder, &secret_reason))
+            throw std::runtime_error("cannot load com_W prover secret: " + secret_reason);
+        registration.com_W_padding_mask = com_w_blinder;
+        registration.has_private_padding_mask = true;
+        record.registration_ms = elapsed_ms(registration_begin, Clock::now());
 
         const auto witness_begin = Clock::now();
         detail::ValidatedFormalInputs owned_inputs =
@@ -1410,23 +1442,13 @@ int main(int argc, char** argv) {
         if (owned_inputs.canonical_forward_generation_calls() != 1U ||
             owned_inputs.canonical_forward_value_admission_calls() != 1U)
             throw std::logic_error("formal inputs did not complete one fresh canonical forward and value-admission pass");
+        record.streamed_integer_logits_match = true;
         std::cerr << "[zkGPT][forward] canonical_forward_generation_calls=1 canonical_forward_generation_ms="
                   << owned_inputs.canonical_forward_generation_ms() << '\n' << std::flush;
         std::cerr << "[zkGPT][forward] canonical_forward_value_admission_calls=1 canonical_forward_value_admission_ms="
                   << owned_inputs.canonical_forward_value_admission_ms() << '\n' << std::flush;
         record.witness_ms = elapsed_ms(witness_begin, Clock::now());
 
-        const auto registration_begin = Clock::now();
-        ModelRegistration registration = read_registration(registration_file, options.dataset);
-        require_owner_secret_file(com_w_secret_file);
-        Fr com_w_blinder;
-        std::string secret_reason;
-        if (!read_prover_commitment_secret(registration, com_w_secret_file, com_w_blinder, &secret_reason)) {
-            throw std::runtime_error("cannot load com_W prover secret: " + secret_reason);
-        }
-        registration.com_W_padding_mask = com_w_blinder;
-        registration.has_private_padding_mask = true;
-        record.registration_ms = elapsed_ms(registration_begin, Clock::now());
         record.com_w_point = registration.com_W.point_hex;
         record.registration_digest = registration.registration_digest;
         record.registration_binding_digest = registration.binding_digest;
@@ -1452,9 +1474,6 @@ int main(int argc, char** argv) {
         record.statement_path = run_rel + "/public_statement.json";
         record.public_logits_path = run_rel + "/public_logits.txt";
         record.verifier_context_path = run_rel + "/verifier_context.bin";
-        write_logits(run_dir + "/public_logits.txt", forward.logits);
-        write_public_statement(run_dir + "/public_statement.json", record, graph, features, owner_quant, tables, plan);
-        write_formal_verifier_context(run_dir + "/verifier_context.bin", owned_inputs, context);
 
         const auto prove_begin = Clock::now();
         std::cerr << "gat_adapter_prover_stage: native-formal-proof begin" << std::endl;
@@ -1521,7 +1540,9 @@ int main(int argc, char** argv) {
         // Deferred formal runs keep this artifact pending until the independent verifier accepts its serialized bytes.
         if (!proved.artifact.serialize_after_wire_validation(artifact_wire, artifact_wire_limit, &artifact_reason))
             throw std::runtime_error("proof artifact in-memory serialization failed: " + artifact_reason);
-        record.serialize_ms = elapsed_ms(artifact_serialize_begin, Clock::now());
+        const auto serialized = Clock::now();
+        record.serialize_ms = elapsed_ms(artifact_serialize_begin, serialized);
+        record.inference_proof_request_ms = elapsed_ms(witness_begin, serialized);
         std::cerr << "[zkGPT][artifact] serialize_complete bytes=" << artifact_wire.size()
                   << " elapsed_ms=" << record.serialize_ms << '\n' << std::flush;
         record.prove_ms += record.serialize_ms;
@@ -1529,6 +1550,9 @@ int main(int argc, char** argv) {
             throw std::runtime_error("serialized proof artifact has invalid exact byte length");
         record.proof_size_bytes = static_cast<std::uint64_t>(artifact_wire.size());
         record.artifact_size_bytes = record.proof_size_bytes;
+        write_logits(run_dir + "/public_logits.txt", forward.logits);
+        write_public_statement(run_dir + "/public_statement.json", record, graph, features, owner_quant, tables, plan);
+        write_formal_verifier_context(run_dir + "/verifier_context.bin", owned_inputs, context);
         const auto artifact_write_begin = Clock::now();
         std::ofstream artifact_out(artifact_file.c_str(), std::ios::binary | std::ios::trunc);
         if (!artifact_out)

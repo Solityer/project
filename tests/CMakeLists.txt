@@ -1,0 +1,9 @@
+add_executable(check_cora_fixed_mapping check_cora_fixed_mapping.cpp)
+target_link_libraries(check_cora_fixed_mapping PRIVATE gatzkml)
+
+add_executable(check_cora_integer_sn check_cora_integer_sn.cpp)
+target_include_directories(check_cora_integer_sn PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(check_cora_integer_sn PRIVATE gatzkml)
+
+add_executable(crpc_cora crpc_cora.cpp)
+target_link_libraries(crpc_cora PRIVATE gatzkml)

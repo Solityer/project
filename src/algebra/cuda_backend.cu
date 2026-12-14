@@ -12,12 +12,12 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
-#include "gatzk/algebra/cuda_field.cuh"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/algebra/cuda_weighted_session.hpp"
-#include "gatzk/util/effective_memory.hpp"
-#include "gatzk/util/route2.hpp"
+#include "algebra/cuda_field.cuh"
+#include "algebra/polynomial.hpp"
+#include "algebra/vector_ops.hpp"
+#include "algebra/cuda_weighted_session.hpp"
+#include "util/effective_memory.hpp"
+#include "util/route2.hpp"
 
 namespace gatzk::algebra
 {

@@ -234,6 +234,7 @@ def run_cell(root: Path, dataset: str, backend: str, preflight: Mapping[str, Any
     require_bool(result, "verifier_ok", False, result_path)
     require_bool(result, "verifier_reads_witness", False, result_path)
     require_bool(result, "cpu_fallback", False, result_path)
+    require_bool(result, "streamed_integer_logits_match", True, result_path)
     identity = _result_identity(result, result_path)
     _resource_result_identity(result, resource, result_path)
     timing = require_timing(result, result_path)
@@ -252,7 +253,7 @@ def run_cell(root: Path, dataset: str, backend: str, preflight: Mapping[str, Any
             raise ChainError(f"stale verifier report is not a regular file: {report_path}")
         report_path.unlink()
     verifier_start = time.perf_counter()
-    verified_returncode = run_logged([str(verifier), "--baseline-root", str(root), "--verifier-context", context_rel, "--public-logits", logits_rel, "--artifact", relative_path(root, artifact, "proof artifact"), "--report", report_rel], root, run_path / "verifier.stdout.log", run_path / "verifier.stderr.log", f"{dataset}/{backend}/verifier", process_telemetry["verifier"])
+    verified_returncode = run_logged([str(verifier), "--baseline-root", str(root), "--verifier-context", context_rel, "--public-logits", logits_rel, "--artifact", relative_path(root, artifact, "proof artifact"), "--report", report_rel, "--expected-registration-digest", registration["registration_digest"]], root, run_path / "verifier.stdout.log", run_path / "verifier.stderr.log", f"{dataset}/{backend}/verifier", process_telemetry["verifier"])
     verifier_wall_ms = (time.perf_counter() - verifier_start) * 1000.0
     if verified_returncode != 0:
         raise ChainError(f"independent verifier rejected the cell ({verified_returncode}); see {report_rel}")
@@ -270,6 +271,13 @@ def run_cell(root: Path, dataset: str, backend: str, preflight: Mapping[str, Any
     result["verification_status"] = "VERIFY_OK"
     result["verifier_called"] = True
     result["verifier_ok"] = True
+    result["native_request_metrics"] = {
+        "inference_proof_request_ms": result["timing_ms"]["inference_proof_request"],
+        "verification_request_with_io_ms": report["verification_request_with_io_ms"],
+        "core_proof_bytes": artifact_size,
+        "public_logits_bytes": logits_path.stat().st_size,
+        "proof_and_public_logits_bytes": artifact_size + logits_path.stat().st_size,
+    }
     result = _enrich_result(root, result, result_path, registration,
                             artifact, run_started_ns, session_id)
     atomic_write_json(result_path, result, root)

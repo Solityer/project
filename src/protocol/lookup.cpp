@@ -1,6 +1,8 @@
 
-#include "gatzk/protocol/lookup.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/lookup.hpp"
+#include "protocol/weighted_sum.hpp"
+#include "algebra/vector_ops.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -34,7 +36,7 @@ namespace gatzk::protocol
             }
 
             std::vector<mcl::Fr> prefix(values.size());
-            const auto hardware_workers = std::max<std::size_t>(1, std::min<std::size_t>(kMaxParallelWorkers, std::thread::hardware_concurrency()));
+            const auto hardware_workers = std::max<std::size_t>(1, std::min<std::size_t>(kMaxParallelWorkers, gatzk::util::available_cpu_threads()));
             constexpr std::size_t kParallelThreshold = 1ULL << 18;
             if (values.size() >= kParallelThreshold && hardware_workers > 1)
             {
@@ -386,7 +388,7 @@ namespace gatzk::protocol
                 return running;
             };
 
-            const auto hardware_workers = std::max<std::size_t>(1, std::min<std::size_t>(kMaxParallelWorkers, std::thread::hardware_concurrency()));
+            const auto hardware_workers = std::max<std::size_t>(1, std::min<std::size_t>(kMaxParallelWorkers, gatzk::util::available_cpu_threads()));
             constexpr std::size_t kParallelThreshold = 1ULL << 18;
             if (active_count >= kParallelThreshold && hardware_workers > 1)
             {
@@ -494,5 +496,91 @@ namespace gatzk::protocol
             out[i] = FieldElement::from_native(inverses[i]);
         }
         return out;
+    }
+
+    namespace
+    {
+        void append_static_lookup_term(const FieldElement &denominator, const FieldElement &valid,
+                                       FieldElement &product, FieldElement &excluded_product_sum)
+        {
+            excluded_product_sum = excluded_product_sum * denominator + valid * product;
+            product *= denominator;
+        }
+    }
+
+    StaticLookupGroupWitness build_static_lookup_group(std::span<const StaticLookupQueryColumn> group, const FieldElement &beta)
+    {
+        if (group.empty() || group.front().compressed.size() < 2)
+            throw std::invalid_argument("batched static lookup requires a nonempty group and reserved terminal row");
+        const auto rows = group.front().compressed.size();
+        for (const auto &query : group)
+            if (query.compressed.size() != rows || query.valid.size() != rows || !query.valid.back().is_zero())
+                throw std::invalid_argument("batched static lookup queries must share a domain with a reserved terminal row");
+
+        const auto one = FieldElement::one();
+        const auto zero = FieldElement::zero();
+        std::vector<mcl::Fr> row_products(rows, one.native());
+        std::vector<FieldElement> numerators(rows, zero);
+        for (std::size_t row = 0; row + 1 < rows; ++row)
+        {
+            auto product = one;
+            auto numerator = zero;
+            for (const auto &query : group)
+            {
+                if (query.valid[row].is_zero())
+                    continue;
+                if (query.valid[row] != one)
+                    throw std::invalid_argument("batched static lookup requires Boolean public query selectors");
+                append_static_lookup_term(beta + query.compressed[row], one, product, numerator);
+            }
+            row_products[row] = product.native();
+            numerators[row] = numerator;
+        }
+        std::vector<mcl::Fr> inverse;
+        batch_inverse_native(row_products, inverse, "batched static lookup product");
+        StaticLookupGroupWitness witness;
+        witness.product_inverse.reserve(rows);
+        for (const auto &value : inverse)
+            witness.product_inverse.push_back(FieldElement::from_native(value));
+        for (std::size_t row = 0; row < rows; ++row)
+            numerators[row] *= witness.product_inverse[row];
+        witness.contribution = std::move(numerators);
+        return witness;
+    }
+
+    StaticLookupGroupEvaluation evaluate_static_lookup_group(std::span<const StaticLookupQueryValue> group,
+                                                            const FieldElement &beta, const FieldElement &product_inverse)
+    {
+        if (group.empty())
+            throw std::invalid_argument("batched static lookup requires a nonempty query group");
+        const auto one = FieldElement::one();
+        auto product = one;
+        auto numerator = FieldElement::zero();
+        for (const auto &query : group)
+            append_static_lookup_term(one + query.valid * (beta + query.compressed - one), query.valid, product, numerator);
+        return {product_inverse * product - one, product_inverse * numerator};
+    }
+
+    std::vector<FieldElement> build_static_lookup_state(std::size_t domain_size, std::span<const StaticLookupGroupWitness> groups,
+                                                       std::span<const FieldElement> multiplicity, std::span<const FieldElement> table_inverse)
+    {
+        if (domain_size < 2 || (groups.empty() && multiplicity.empty()) || multiplicity.size() != table_inverse.size() ||
+            (!multiplicity.empty() && multiplicity.size() != domain_size))
+            throw std::invalid_argument("batched static lookup state received mismatched native-domain columns");
+        std::vector<FieldElement> contribution(domain_size, FieldElement::zero());
+        for (const auto &group : groups)
+        {
+            if (group.contribution.size() != domain_size)
+                throw std::invalid_argument("batched static lookup state group belongs to a different native domain");
+            for (std::size_t row = 0; row < domain_size; ++row)
+                contribution[row] += group.contribution[row];
+        }
+        for (std::size_t row = 0; row < multiplicity.size(); ++row)
+        {
+            if (table_inverse[row].is_zero() && !multiplicity[row].is_zero())
+                throw std::invalid_argument("batched static lookup multiplicity has nonzero padding");
+            contribution[row] -= multiplicity[row] * table_inverse[row];
+        }
+        return build_reverse_sum(contribution);
     }
 }

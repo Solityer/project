@@ -11,11 +11,11 @@
 #include <string>
 #include <chrono>
 
-#include "gatzk/algebra/cuda_field.cuh"
-#include "gatzk/algebra/cuda_ntt_device.hpp"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/util/effective_memory.hpp"
+#include "algebra/cuda_field.cuh"
+#include "algebra/cuda_ntt_device.hpp"
+#include "algebra/polynomial.hpp"
+#include "algebra/vector_ops.hpp"
+#include "util/effective_memory.hpp"
 
 #include "fields/snark_fields/bls12_381_scalar.cuh"
 #include "gpu-utils/device_context.cuh"

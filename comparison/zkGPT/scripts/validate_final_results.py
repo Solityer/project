@@ -95,6 +95,7 @@ def independently_verify_final_cell(root: Path, cell: Mapping[str, Any]) -> Dict
         "--public-logits", cell["public_logits_path"],
         "--artifact", cell["artifact_path"],
         "--report", relative_path(root, report_path, "final verifier report"),
+        "--expected-registration-digest", cell["registration_digest"],
     ]
     returncode = run_logged(command, root, run_path / "final-verifier.stdout.log",
                             run_path / "final-verifier.stderr.log",
@@ -112,7 +113,7 @@ def independently_verify_final_cell(root: Path, cell: Mapping[str, Any]) -> Dict
             report.get("verifier_reads_witness") is not False or
             report.get("verifier_reads_checkpoint") is not False):
         raise ChainError("final independent verifier did not cryptographically accept")
-    timing_fields = {"decode_crypto_ms", "verify_crypto_ms", "crypto_verify_ms"}
+    timing_fields = {"decode_crypto_ms", "verify_crypto_ms", "crypto_verify_ms", "verification_request_with_io_ms"}
     for key, value in original.items():
         if key not in timing_fields and report.get(key) != value:
             raise ChainError(f"final verifier identity mismatch for {key}: {dataset}")

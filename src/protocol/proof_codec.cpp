@@ -1,4 +1,5 @@
-#include "gatzk/protocol/proof_codec.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/proof_codec.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,12 +16,12 @@
 #include <utility>
 #include <cstring>
 
-#include "gatzk/crypto/curve.hpp"
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/opening_registry.hpp"
-#include "gatzk/protocol/quotients.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/verifier_context.hpp"
+#include "crypto/curve.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/opening_registry.hpp"
+#include "protocol/quotients.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/verifier_context.hpp"
 
 namespace gatzk::protocol
 {
@@ -78,7 +79,7 @@ namespace gatzk::protocol
 
             void scalar(const algebra::FieldElement &value)
             {
-                std::array<std::uint8_t, 32> encoded{};
+                std::array<std::uint8_t, kProofScalarBytes> encoded{};
                 value.write_little_endian(encoded.data(), encoded.size());
                 raw(encoded.data(), encoded.size());
             }
@@ -183,7 +184,7 @@ namespace gatzk::protocol
 
             algebra::FieldElement scalar()
             {
-                constexpr std::size_t kScalarBytes = 32;
+                constexpr auto kScalarBytes = kProofScalarBytes;
                 require(kScalarBytes);
 
                 const auto *begin = data_ + offset_;
@@ -278,7 +279,7 @@ namespace gatzk::protocol
 
             constexpr std::size_t kMaximumDecodeWorkers = 32;
 
-            const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             const auto size_workers = std::max<std::size_t>(1, (encodings.size() + kMinimumPointsPerWorker - 1) / kMinimumPointsPerWorker);
 

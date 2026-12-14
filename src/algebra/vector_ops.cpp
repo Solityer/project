@@ -1,6 +1,7 @@
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/algebra/cuda_ntt_device.hpp"
-#include "gatzk/algebra/cuda_weighted_session.hpp"
+#include "util/cpu_threads.hpp"
+#include "algebra/vector_ops.hpp"
+#include "algebra/cuda_ntt_device.hpp"
+#include "algebra/cuda_weighted_session.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -15,8 +16,8 @@
 #include <thread>
 #include <unordered_map>
 
-#include "gatzk/util/effective_memory.hpp"
-#include "gatzk/util/route2.hpp"
+#include "util/effective_memory.hpp"
+#include "util/route2.hpp"
 
 #if GATZK_ENABLE_CUDA_BACKEND
 #include <cuda_runtime_api.h>
@@ -113,7 +114,7 @@ namespace gatzk::algebra
 
         std::size_t bounded_worker_count(std::size_t max_worker_count)
         {
-            const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             if (max_worker_count == 0)
             {
@@ -1614,7 +1615,7 @@ namespace gatzk::algebra
         }
 
         const auto &route2 = util::route2_options();
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         if (!route2.parallel_fft || lhs.size() < 1024 || cpu_count == 1)
         {
             return dot_product_range(lhs, rhs, 0, lhs.size());
@@ -1666,7 +1667,7 @@ namespace gatzk::algebra
         }
 
         const auto &route2 = util::route2_options();
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         if (!route2.parallel_fft || lhs.size() < 1024 || cpu_count == 1)
         {
             return dot_product_native_range(lhs, rhs, 0, lhs.size());

@@ -1,10 +1,10 @@
 #include "real_input.hpp"
 
-#include "gatzk/data/loader.hpp"
-#include "gatzk/model/gat.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/trace.hpp"
-#include "gatzk/util/config.hpp"
+#include "data/loader.hpp"
+#include "model/gat.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/trace.hpp"
+#include "util/config.hpp"
 #include "codec.hpp"
 
 #include <openssl/sha.h>
@@ -317,11 +317,11 @@ namespace gatzk::mechanism
         const RealDatasetCatalog *registered_real_dataset_catalog(std::string_view dataset) noexcept
         {
             static constexpr std::array<RealDatasetCatalog, 5> catalogs{{
-                {"cora", "row_normalize", "cora_formal_srs", 4096, 32768},
-                {"citeseer", "row_normalize", "citeseer_formal_srs", 4096, 32768},
-                {"pubmed", "row_normalize", "pubmed_formal_srs", 32768, 262144},
-                {"ppi", "row_normalize", "ppi_formal_srs", 65536, 8388608},
-                {"ogbn_arxiv", "ogbn_arxiv_raw_float32", "ogbn_arxiv_formal_srs", 262144, 16777216},
+                {"cora", "row_normalize", "cora_formal_srs", 4096, 32768, 2708, 13264},
+                {"citeseer", "row_normalize", "citeseer_formal_srs", 4096, 32768, 3327, 12431},
+                {"pubmed", "row_normalize", "pubmed_formal_srs", 32768, 262144, 19717, 108365},
+                {"ppi", "row_normalize", "ppi_formal_srs", 65536, 8388608, 56944, 875660},
+                {"ogbn_arxiv", "ogbn_arxiv_raw_float32", "ogbn_arxiv_formal_srs", 262144, 16777216, 169343, 1335586},
             }};
             for (const auto &catalog : catalogs)
                 if (catalog.dataset == dataset)
@@ -686,13 +686,13 @@ namespace gatzk::mechanism
             return sha256_hex(std::string_view(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
         }
 
-        std::string real_mechanism_relation_digest(const RealMechanismInput &input, Mechanism mechanism, std::size_t width)
+        std::string real_mechanism_relation_digest(const RealMechanismInput &input, Mechanism mechanism, std::size_t width, Variant variant)
         {
             const auto &w = input.witness;
             if (width == 0 || width > w.width)
                 throw std::runtime_error("mechanism width exceeds the real first-head witness width");
             std::vector<std::uint8_t> bytes;
-            append_string(bytes, "zkgat-real-mechanism-pair-v1");
+            append_string(bytes, uses_integer_numerator(variant) ? "zkgat-integer-numerator-pair" : "zkgat-real-mechanism-pair-v1");
             append_string(bytes, to_string(mechanism));
             append_u64(bytes, w.node_count);
             append_u64(bytes, w.edge_count);
@@ -716,6 +716,16 @@ namespace gatzk::mechanism
                 for (std::size_t edge = 0; edge < w.edge_count; ++edge)
                     for (std::size_t lane = 0; lane < width; ++lane)
                         append_field(bytes, w.h_prime[w.edge_src_indices[edge]][lane]);
+            }
+            else if (uses_integer_numerator(variant))
+            {
+                for (const auto &value : w.u)
+                    append_field(bytes, value);
+                for (const auto &value : w.sum)
+                    append_field(bytes, value);
+                for (std::size_t node = 0; node < w.node_count; ++node)
+                    for (std::size_t lane = 0; lane < width; ++lane)
+                        append_field(bytes, w.h_prime[node][lane]);
             }
             else
             {

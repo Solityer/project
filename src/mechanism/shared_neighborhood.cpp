@@ -1,7 +1,9 @@
-#include "gatzk/mechanism/internal.hpp"
+#include "mechanism/internal.hpp"
 
-#include "gatzk/protocol/psq.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
+#include "codec.hpp"
+#include "protocol/psq.hpp"
+#include "protocol/weighted_sum.hpp"
+#include "algebra/vector_ops.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -18,14 +20,26 @@ namespace gatzk::mechanism::internal
         constexpr const char *kHaggStar = "sn/Hagg_star_node";
         constexpr const char *kW = "sn/w_edge";
         constexpr const char *kT = "sn/T_node";
+        constexpr const char *kPStar = "sn/P_star_node";
+        constexpr const char *kPStarEdge = "sn/P_star_edge";
+        constexpr const char *kBStar = "sn/B_star_edge";
+        constexpr const char *kJStar = "sn/J_star_node";
+        constexpr const char *kProductQuotient = "sn/Q_product";
+        constexpr const char *kMapNode = "sn/map/R_node";
+        constexpr const char *kMapEdge = "sn/map/R_edge";
+        constexpr const char *kMapEndpoint = "sn/map/endpoint";
+        constexpr const char *kMapNodeQuotient = "sn/map/Q_node";
+        constexpr const char *kMapEdgeQuotient = "sn/map/Q_edge";
 
         std::string v_label(std::size_t lane) { return "sn/V_edge/" + std::to_string(lane); }
         std::string hagg_label(std::size_t lane) { return "sn/Hagg_node/" + std::to_string(lane); }
+        std::string projection_label(std::size_t lane) { return "sn/P_node/" + std::to_string(lane); }
+        std::string numerator_label(std::size_t lane) { return "sn/J_node/" + std::to_string(lane); }
 
         std::vector<std::string> channels(const PublicStatement &statement)
         {
-            return statement.variant == Variant::Original ? std::vector<std::string>{"shared"}
-                                                            : std::vector<std::string>{"den", "agg"};
+            return uses_shared_neighborhood(statement.variant) ? std::vector<std::string>{"shared"}
+                                                               : std::vector<std::string>{"den", "agg"};
         }
 
         std::vector<std::string> route_labels(const std::string &stem)
@@ -162,19 +176,22 @@ namespace gatzk::mechanism::internal
         std::vector<std::string> source_commitment_labels(const PublicStatement &s)
         {
             std::vector<std::string> labels{kU};
+            const bool integer = uses_integer_numerator(s.variant);
             for (std::size_t lane = 0; lane < s.width; ++lane)
-                labels.push_back(v_label(lane));
+                labels.push_back(integer ? projection_label(lane) : v_label(lane));
             labels.push_back(kSum);
             for (std::size_t lane = 0; lane < s.width; ++lane)
-                labels.push_back(hagg_label(lane));
+                labels.push_back(integer ? numerator_label(lane) : hagg_label(lane));
             return labels;
         }
 
         std::vector<std::string> shared_base_commitment_labels(const PublicStatement &s)
         {
             auto labels = source_commitment_labels(s);
-            labels.push_back(kVStar);
-            labels.push_back(kHaggStar);
+            if (uses_integer_numerator(s.variant))
+                labels.insert(labels.end(), {kPStar, kJStar, kPStarEdge, kBStar});
+            else
+                labels.insert(labels.end(), {kVStar, kHaggStar});
             if (s.variant == Variant::Original)
             {
                 labels.push_back(kW);
@@ -198,6 +215,48 @@ namespace gatzk::mechanism::internal
             commit_masked_evaluations(context, kSum, pad_to_domain(raw.sum, s.node_domain_size), node_domain, 8);
             for (std::size_t lane = 0; lane < s.width; ++lane)
                 commit_masked_evaluations(context, hagg_label(lane), pad_to_domain(raw.hagg[lane], s.node_domain_size), node_domain, 8);
+        }
+
+        void commit_integer_sources(ProofBuildContext &context)
+        {
+            require(context.real_input != nullptr, "integer numerator proof requires a complete real graph input");
+            const auto &s = context.statement;
+            const auto &w = context.real_input->witness;
+            require(w.width == s.width && w.node_count == s.nodes && w.edge_count == s.edges &&
+                    w.node_ptr == s.node_ptr && w.edge_ptr == s.edge_ptr, "integer numerator witness shape differs from its public statement");
+            std::vector<std::pair<std::size_t, std::size_t>> groups;
+            std::size_t group_start = 0;
+            for (std::size_t edge = 0; edge < s.edges; ++edge)
+            {
+                require(w.edge_src_indices.at(edge) == s.topology[edge].src && w.edge_dst_indices.at(edge) == s.topology[edge].dst,
+                        "integer numerator witness edge differs from its public statement");
+                if (edge != 0 && s.topology[edge - 1].dst != s.topology[edge].dst)
+                {
+                    groups.emplace_back(group_start, edge);
+                    group_start = edge;
+                }
+            }
+            groups.emplace_back(group_start, s.edges);
+            const auto numerator = protocol::weighted_edge_aggregate_raw_by_destination(
+                w.u_raw, w.h_prime_raw, w.edge_src_indices, w.edge_dst_indices, groups, s.nodes, "mechanism integer numerator");
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
+            commit_masked_evaluations(context, kU, pad_to_domain(w.u, s.edge_domain_size), edge_domain, 8);
+            for (std::size_t lane = 0; lane < s.width; ++lane)
+            {
+                std::vector<FieldElement> projection(s.node_domain_size, FieldElement::zero());
+                for (std::size_t node = 0; node < s.nodes; ++node)
+                    projection[node] = w.h_prime[node][lane];
+                commit_masked_evaluations(context, projection_label(lane), projection, node_domain, 8);
+            }
+            commit_masked_evaluations(context, kSum, pad_to_domain(w.sum, s.node_domain_size), node_domain, 8);
+            for (std::size_t lane = 0; lane < s.width; ++lane)
+            {
+                std::vector<FieldElement> column(s.node_domain_size, FieldElement::zero());
+                for (std::size_t node = 0; node < s.nodes; ++node)
+                    column[node] = FieldElement::from_signed(numerator[node * s.width + lane]);
+                commit_masked_evaluations(context, numerator_label(lane), column, node_domain, 8);
+            }
         }
 
         void require_linear_mask_lineage(const ProofBuildContext &context, const std::string &derived_label,
@@ -368,8 +427,11 @@ namespace gatzk::mechanism::internal
             const auto labels = psq_labels(channel);
             const auto full_weight = pad_to_domain(weight_values, s.edge_domain_size);
             const auto state_values = protocol::build_group_prefix_state(full_weight, starts);
-            const auto target_edge = edge_target_values(s, node_targets);
-            commit_masked_evaluations(context, labels.target_edge, pad_to_domain(target_edge, s.edge_domain_size), edge_domain, 8);
+            if (!context.objects.contains(labels.target_edge))
+            {
+                const auto target_edge = edge_target_values(s, node_targets);
+                commit_masked_evaluations(context, labels.target_edge, pad_to_domain(target_edge, s.edge_domain_size), edge_domain, 8);
+            }
             commit_masked_evaluations(context, labels.state, state_values, edge_domain, 8);
 
             const auto valid = valid_edge_selector(s);
@@ -501,11 +563,11 @@ namespace gatzk::mechanism::internal
                    q_end * (terminal_state - target);
         }
 
-        std::vector<FieldElement> node_multiplicities(const PublicStatement &s)
+        std::vector<FieldElement> node_multiplicities(const PublicStatement &s, bool source = false)
         {
             std::vector<FieldElement> multiplicity(s.node_domain_size, FieldElement::zero());
             for (const auto &edge : s.topology)
-                multiplicity.at(static_cast<std::size_t>(edge.dst)) += FieldElement::one();
+                multiplicity.at(static_cast<std::size_t>(source ? edge.src : edge.dst)) += FieldElement::one();
             return multiplicity;
         }
 
@@ -521,13 +583,13 @@ namespace gatzk::mechanism::internal
         }
 
         std::vector<FieldElement> make_route_query_values(const PublicStatement &s, const std::vector<FieldElement> &edge_targets,
-                                                          const FieldElement &eta)
+                                                          const FieldElement &eta, bool source = false)
         {
             if (edge_targets.size() != s.edges)
                 throw std::runtime_error("Shared Neighborhood edge target shape mismatch");
             std::vector<FieldElement> query(s.edge_domain_size, FieldElement::zero());
             for (std::size_t edge = 0; edge < s.edges; ++edge)
-                query[edge] = FieldElement(s.topology[edge].dst) + eta * edge_targets[edge];
+                query[edge] = FieldElement(source ? s.topology[edge].src : s.topology[edge].dst) + eta * edge_targets[edge];
             return query;
         }
 
@@ -540,13 +602,13 @@ namespace gatzk::mechanism::internal
             return Polynomial::from_evaluations("sn/public/node_id", std::move(ids), domain).evaluate(point);
         }
 
-        FieldElement evaluate_public_edge_dst(const PublicStatement &s, const FieldElement &point)
+        FieldElement evaluate_public_edge_endpoint(const PublicStatement &s, const FieldElement &point, bool source)
         {
             const auto domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
-            std::vector<FieldElement> dst(s.edge_domain_size, FieldElement::zero());
+            std::vector<FieldElement> ids(s.edge_domain_size, FieldElement::zero());
             for (std::size_t i = 0; i < s.edges; ++i)
-                dst[i] = FieldElement(s.topology[i].dst);
-            return Polynomial::from_evaluations("sn/public/edge_dst", std::move(dst), domain).evaluate(point);
+                ids[i] = FieldElement(source ? s.topology[i].src : s.topology[i].dst);
+            return Polynomial::from_evaluations("sn/public/edge_endpoint", std::move(ids), domain).evaluate(point);
         }
 
         void absorb_recorded_commitment(ProofVerifyContext &context, const std::string &label)
@@ -557,7 +619,7 @@ namespace gatzk::mechanism::internal
         }
 
         bool check_route_tuple(const ProofVerifyContext &context, const std::string &stem, const std::string &node_target_label,
-                               const std::string &edge_target_label, const FieldElement &eta, const FieldElement &zeta)
+                               const std::string &edge_target_label, const FieldElement &eta, const FieldElement &zeta, bool source = false)
         {
             const auto group = required_opening_group(context.proof, stem + "/zeta");
             const auto table = required_opening_value(group, stem + "/Table");
@@ -565,7 +627,7 @@ namespace gatzk::mechanism::internal
             const auto node_target = required_opening_value(group, node_target_label);
             const auto edge_target = required_opening_value(group, edge_target_label);
             return table == evaluate_public_node_id(context.statement, zeta) + eta * node_target &&
-                   query == evaluate_public_edge_dst(context.statement, zeta) + eta * edge_target;
+                   query == evaluate_public_edge_endpoint(context.statement, zeta, source) + eta * edge_target;
         }
 
         bool verify_linear_commitment_point(const MechanismProof &proof, const std::string &derived_label,
@@ -592,65 +654,346 @@ namespace gatzk::mechanism::internal
             std::vector<FieldElement> targets;
         };
 
-        std::vector<ChannelWitness> make_channel_witnesses(const PublicStatement &s, const RawWitness &raw,
-                                                           const std::vector<FieldElement> &folded_edges,
-                                                           const std::vector<FieldElement> &folded_targets,
-                                                           const std::vector<FieldElement> &shared_weights,
-                                                           const std::vector<FieldElement> &shared_targets)
+        void prove_bound_route(ProofBuildContext &context, const std::string &stem, const std::string &node_label,
+                               const std::string &edge_label, const std::vector<FieldElement> &node_values,
+                               const std::vector<FieldElement> &edge_values, const std::vector<FieldElement> &multiplicity,
+                               bool source = false, const std::vector<std::string> &extra_openings = {})
         {
-            if (s.variant == Variant::Original)
-                return {ChannelWitness{"shared", kW, shared_weights, kT, shared_targets}};
-            return {ChannelWitness{"den", kU, raw.u, kSum, raw.sum}, ChannelWitness{"agg", kVStar, folded_edges, kHaggStar, folded_targets}};
+            const auto &s = context.statement;
+            const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            const auto eta = context.transcript.challenge_excluding(stem + "/eta", [](const FieldElement &value) { return value.is_zero(); });
+            const auto table = make_route_table_values(s, node_values, eta);
+            const auto query = make_route_query_values(s, edge_values, eta, source);
+            const auto commit_tuple = [&](const std::string &label, const std::string &value_label,
+                                          const std::vector<FieldElement> &values, const auto &domain)
+            {
+                auto polynomial = Polynomial::from_evaluations(label, values, domain);
+                const auto &opening = context.objects.at(value_label).opening_polynomial;
+                if (opening == nullptr || opening->zero_domain_blinder.size() != 8)
+                    throw std::runtime_error("Shared Neighborhood route source lacks its rank-8 privacy mask");
+                auto mask = opening->zero_domain_blinder;
+                for (auto &coefficient : mask)
+                    coefficient *= eta;
+                polynomial.set_zero_domain_blinder(std::move(mask));
+                commit_polynomial(context, label, std::move(polynomial));
+            };
+            commit_tuple(stem + "/Table", node_label, table, node_domain);
+            commit_tuple(stem + "/Query", edge_label, query, edge_domain);
+            std::vector<std::string> openings{node_label, edge_label};
+            openings.insert(openings.end(), extra_openings.begin(), extra_openings.end());
+            prove_route_argument(context, stem, table, query, multiplicity, s.nodes, s.edges, node_domain, edge_domain, openings);
         }
 
         void commit_channel_psq_and_route(ProofBuildContext &context, const ChannelWitness &channel,
                                           const std::vector<FieldElement> &starts, const std::vector<FieldElement> &ends,
                                           const std::vector<FieldElement> &multiplicity)
         {
+            build_and_commit_psq(context, channel.channel, channel.weight_label, channel.weights, channel.targets, starts, ends);
+            const auto targets = edge_target_values(context.statement, channel.targets);
+            prove_bound_route(context, route_prefix(channel.channel), channel.target_node_label, target_edge_label(channel.channel),
+                              channel.targets, targets, multiplicity);
+            prove_shared_neighborhood_psq_openings(context, channel.channel, channel.weight_label);
+        }
+
+        struct MappingColumn
+        {
+            std::string label;
+            std::vector<FieldElement> weights;
+        };
+
+        struct MappingColumns
+        {
+            std::vector<MappingColumn> node;
+            std::vector<MappingColumn> edge;
+        };
+
+        MappingColumns mapping_columns(const PublicStatement &s, const std::vector<ChannelWitness> &channels,
+                                       const std::vector<FieldElement> &starts, const FieldElement &r, const FieldElement &chi)
+        {
+            std::vector<protocol::FixedMappingRow> source_rows, target_starts;
+            source_rows.reserve(s.edges);
+            target_starts.reserve(s.nodes);
+            for (std::size_t edge = 0; edge < s.edges; ++edge)
+            {
+                source_rows.push_back({edge, s.topology[edge].src});
+                if (!starts[edge].is_zero())
+                    target_starts.push_back({edge, s.topology[edge].dst});
+            }
+            require(target_starts.size() == s.nodes, "integer SN target segment starts do not cover every node");
+
+            std::vector<std::size_t> sizes{ s.node_domain_size, s.edge_domain_size };
+            std::vector<protocol::FixedMapping> maps{{1, 0, source_rows}};
+            for (std::size_t i = 0; i < channels.size(); ++i)
+            {
+                const auto node_column = sizes.size();
+                sizes.insert(sizes.end(), {s.node_domain_size, s.edge_domain_size});
+                maps.push_back({node_column + 1, node_column, target_starts});
+            }
+            auto weights = protocol::fixed_mapping_weights(sizes, maps, r, chi);
+            MappingColumns result;
+            result.node.push_back({kPStar, std::move(weights[0])});
+            result.edge.push_back({kPStarEdge, std::move(weights[1])});
+            for (std::size_t i = 0; i < channels.size(); ++i)
+            {
+                result.node.push_back({channels[i].target_node_label, std::move(weights[2 + 2 * i])});
+                result.edge.push_back({target_edge_label(channels[i].channel), std::move(weights[3 + 2 * i])});
+            }
+            return result;
+        }
+
+        std::vector<std::string> map_zeta_labels(const MappingColumns &columns)
+        {
+            std::vector<std::string> labels{kMapNode, kMapEdge, kMapNodeQuotient, quotient_mask_label(kMapNodeQuotient),
+                                            kMapEdgeQuotient, quotient_mask_label(kMapEdgeQuotient), kU, kBStar,
+                                            kProductQuotient, quotient_mask_label(kProductQuotient)};
+            for (const auto &column : columns.node)
+                labels.push_back(column.label);
+            for (const auto &column : columns.edge)
+                labels.push_back(column.label);
+            return labels;
+        }
+
+        std::vector<std::string> map_previous_labels(const MappingColumns &columns)
+        {
+            std::vector<std::string> labels;
+            for (std::size_t i = 1; i < columns.edge.size(); ++i)
+                labels.push_back(columns.edge[i].label);
+            return labels;
+        }
+
+        std::vector<std::string> map_padding_labels(const std::vector<MappingColumn> &columns, bool edge)
+        {
+            std::vector<std::string> labels;
+            labels.reserve(columns.size() + (edge ? 2 : 0));
+            for (const auto &column : columns)
+                labels.push_back(column.label);
+            if (edge)
+                labels.insert(labels.end(), {kU, kBStar});
+            return labels;
+        }
+
+        template <typename Context>
+        FieldElement map_opening_point(Context &context, const algebra::RootOfUnityDomain &node_domain,
+                                       const algebra::RootOfUnityDomain &edge_domain)
+        {
+            const auto zeta = context.transcript.challenge_excluding("sn/map/zeta", [&](const FieldElement &point)
+            {
+                return point.is_zero() || node_domain.zero_polynomial_eval(point).is_zero() ||
+                       edge_domain.zero_polynomial_eval(point).is_zero();
+            });
+            const auto &vk = context.key.vk;
+            for (const auto &point : {FieldElement::one(), zeta, zeta * node_domain.omega,
+                                     zeta * edge_domain.omega, zeta * edge_domain.omega.inv()})
+                require(!(crypto::g2_mul(vk.g2_one, point) == vk.g2_tau), "integer SN map opening point collides with the SRS trapdoor");
+            return zeta;
+        }
+
+        void open_map_values(ProofBuildContext &context, const std::string &group, const std::vector<std::string> &labels,
+                             const FieldElement &point)
+        {
+            std::vector<FieldElement> values;
+            values.reserve(labels.size());
+            for (const auto &label : labels)
+                values.push_back(evaluate_opening(context, label, point));
+            add_opening_group(context, group, labels, values, point);
+        }
+
+        MappingColumns begin_integer_mapping(ProofBuildContext &context, const std::vector<ChannelWitness> &channels,
+                                             const std::vector<FieldElement> &starts)
+        {
             const auto &s = context.statement;
             const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
             const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
-            build_and_commit_psq(context, channel.channel, channel.weight_label, channel.weights, channel.targets, starts, ends);
-
-            const auto eta = context.transcript.challenge_excluding(route_prefix(channel.channel) + "/eta",
-                                                                    [](const FieldElement &value) { return value.is_zero(); });
-            const auto target_edges = edge_target_values(s, channel.targets);
-            const auto table = make_route_table_values(s, channel.targets, eta);
-            const auto query = make_route_query_values(s, target_edges, eta);
-            const auto table_label = route_prefix(channel.channel) + "/Table";
-            const auto query_label = route_prefix(channel.channel) + "/Query";
-            // Preserve the target's zero-domain mask under tuple compression. Independent masks would
-            // break Table = node_id + eta*target and Query = dst + eta*target_edge off-domain.
-            auto table_polynomial = Polynomial::from_evaluations(table_label, table, node_domain);
-            const auto &node_source = context.objects.at(channel.target_node_label).opening_polynomial;
-            if (node_source == nullptr || node_source->zero_domain_blinder.size() != 8)
-                throw std::runtime_error("Shared Neighborhood node target lacks its rank-8 privacy mask");
-            const auto &node_mask = node_source->zero_domain_blinder;
-            if (!node_mask.empty())
+            const auto r = context.transcript.challenge("sn/map/r");
+            const auto nonzero = [](const FieldElement &value) { return value.is_zero(); };
+            const auto chi = context.transcript.challenge_excluding("sn/map/chi", nonzero);
+            auto columns = mapping_columns(s, channels, starts, r, chi);
+            const auto commit_state = [&](const char *label, const auto &domain, const std::vector<MappingColumn> &terms)
             {
-                auto tuple_mask = node_mask;
-                for (auto &coefficient : tuple_mask)
-                    coefficient *= eta;
-                table_polynomial.set_zero_domain_blinder(std::move(tuple_mask));
-            }
-            commit_polynomial(context, table_label, std::move(table_polynomial));
+                std::vector<FieldElement> contributions(domain->size, FieldElement::zero());
+                for (const auto &term : terms)
+                {
+                    const auto &values = context.objects.at(term.label).opening_polynomial->values();
+                    require(values.size() == contributions.size(), "integer SN mapping column has an unexpected native domain");
+                    for (std::size_t row = 0; row < contributions.size(); ++row)
+                        contributions[row] += term.weights[row] * values[row];
+                }
+                commit_masked_evaluations(context, label, protocol::build_reverse_sum(contributions), domain, 8);
+            };
+            commit_state(kMapNode, node_domain, columns.node);
+            commit_state(kMapEdge, edge_domain, columns.edge);
+            return columns;
+        }
 
-            auto query_polynomial = Polynomial::from_evaluations(query_label, query, edge_domain);
-            const auto &edge_source = context.objects.at(target_edge_label(channel.channel)).opening_polynomial;
-            if (edge_source == nullptr || edge_source->zero_domain_blinder.size() != 8)
-                throw std::runtime_error("Shared Neighborhood edge target lacks its rank-8 privacy mask");
-            const auto &edge_mask = edge_source->zero_domain_blinder;
-            if (!edge_mask.empty())
+        void prove_integer_mapping(ProofBuildContext &context, const MappingColumns &columns, const std::vector<FieldElement> &starts)
+        {
+            const auto &s = context.statement;
+            const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            const auto coefficients = [&](const std::string &label) { return materialize(*context.objects.at(label).opening_polynomial); };
+            const auto nonzero = [](const FieldElement &value) { return value.is_zero(); };
+            const auto node_state = coefficients(kMapNode);
+            const auto edge_state = coefficients(kMapEdge);
+            auto endpoint_polynomial = Polynomial::from_coefficients(kMapEndpoint, add_poly(node_state, edge_state));
+            require(endpoint_polynomial.evaluate(FieldElement::one()).is_zero(), "integer SN coordinate maps disagree at the common endpoint");
+            context.objects.emplace(kMapEndpoint, Commitment{kMapEndpoint,
+                crypto::g1_add(context.objects.at(kMapNode).point, context.objects.at(kMapEdge).point),
+                std::make_shared<Polynomial>(std::move(endpoint_polynomial))});
+
+            const auto alpha = context.transcript.challenge_excluding("sn/map/alpha", nonzero);
+            const auto map_quotient = [&](const char *label, const auto &domain, const auto &state, const auto &terms, bool edge)
             {
-                auto tuple_mask = edge_mask;
-                for (auto &coefficient : tuple_mask)
-                    coefficient *= eta;
-                query_polynomial.set_zero_domain_blinder(std::move(tuple_mask));
+                const Coefficients one{FieldElement::one()};
+                std::vector<FieldElement> last(domain->size, FieldElement::zero());
+                last.back() = FieldElement::one();
+                const auto last_poly = materialize(selector_polynomial("sn/map/last", last, domain));
+                Coefficients contribution;
+                for (const auto &term : terms)
+                    contribution = add_poly(contribution, mul_poly(coefficients(term.label),
+                        materialize(selector_polynomial("sn/map/weight", term.weights, domain))));
+                auto step = mul_poly(sub_poly(one, last_poly), sub_poly(sub_poly(state, rotate_poly(state, domain->omega)), contribution));
+                for (auto &coefficient : step)
+                    coefficient *= alpha;
+                auto residual = add_poly(mul_poly(last_poly, state), step);
+                std::vector<FieldElement> active(domain->size, FieldElement::zero());
+                std::fill_n(active.begin(), edge ? s.edges : s.nodes, FieldElement::one());
+                const auto valid = materialize(selector_polynomial("sn/map/valid", active, domain));
+                auto power = alpha * alpha;
+                if (edge)
+                {
+                    const auto start = materialize(selector_polynomial("sn/map/start", starts, domain));
+                    const auto interior = mul_poly(valid, sub_poly(one, start));
+                    for (const auto &target : map_previous_labels(columns))
+                    {
+                        const auto values = coefficients(target);
+                        auto segment = mul_poly(interior, sub_poly(values, rotate_poly(values, domain->omega.inv())));
+                        for (auto &coefficient : segment)
+                            coefficient *= power;
+                        residual = add_poly(residual, segment);
+                        power *= alpha;
+                    }
+                }
+                Coefficients padding;
+                for (const auto &source : map_padding_labels(terms, edge))
+                {
+                    auto coefficients_to_pad = coefficients(source);
+                    for (auto &coefficient : coefficients_to_pad)
+                        coefficient *= power;
+                    padding = add_poly(padding, coefficients_to_pad);
+                    power *= alpha;
+                }
+                residual = add_poly(residual, mul_poly(sub_poly(one, valid), padding));
+                return quotient_by_domain_vanishing(Polynomial::from_coefficients(label, std::move(residual)), domain->size, label);
+            };
+            commit_quotient_with_mask(context, kMapNodeQuotient,
+                map_quotient(kMapNodeQuotient, node_domain, node_state, columns.node, false), node_domain->size);
+            commit_quotient_with_mask(context, kMapEdgeQuotient,
+                map_quotient(kMapEdgeQuotient, edge_domain, edge_state, columns.edge, true), edge_domain->size);
+            auto product = sub_poly(coefficients(kBStar), mul_poly(coefficients(kU), coefficients(kPStarEdge)));
+            commit_quotient_with_mask(context, kProductQuotient, quotient_by_domain_vanishing(
+                Polynomial::from_coefficients(kProductQuotient, std::move(product)), edge_domain->size, kProductQuotient), edge_domain->size);
+
+            const auto zeta = map_opening_point(context, *node_domain, *edge_domain);
+            open_map_values(context, "sn/map/zeta", map_zeta_labels(columns), zeta);
+            open_map_values(context, "sn/map/next_node", {kMapNode}, zeta * node_domain->omega);
+            open_map_values(context, "sn/map/next_edge", {kMapEdge}, zeta * edge_domain->omega);
+            open_map_values(context, "sn/map/previous_edge", map_previous_labels(columns), zeta * edge_domain->omega.inv());
+            add_opening_group(context, "sn/map/at_one", {kMapEndpoint}, {FieldElement::zero()}, FieldElement::one());
+        }
+
+        MappingColumns begin_integer_mapping(ProofVerifyContext &context, const std::vector<ChannelWitness> &channels,
+                                             const std::vector<FieldElement> &starts)
+        {
+            const auto r = context.transcript.challenge("sn/map/r");
+            const auto nonzero = [](const FieldElement &value) { return value.is_zero(); };
+            const auto chi = context.transcript.challenge_excluding("sn/map/chi", nonzero);
+            absorb_recorded_commitment(context, kMapNode);
+            absorb_recorded_commitment(context, kMapEdge);
+            return mapping_columns(context.statement, channels, starts, r, chi);
+        }
+
+        bool verify_integer_mapping(ProofVerifyContext &context, const MappingColumns &columns, const std::vector<FieldElement> &starts)
+        {
+            const auto &s = context.statement;
+            const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            const auto nonzero = [](const FieldElement &value) { return value.is_zero(); };
+            context.objects.emplace(kMapEndpoint, Commitment{kMapEndpoint,
+                crypto::g1_add(context.objects.at(kMapNode).point, context.objects.at(kMapEdge).point), nullptr});
+            const auto alpha = context.transcript.challenge_excluding("sn/map/alpha", nonzero);
+            for (const auto *label : {kMapNodeQuotient, kMapEdgeQuotient, kProductQuotient})
+            {
+                absorb_recorded_commitment(context, label);
+                absorb_recorded_commitment(context, quotient_mask_label(label));
             }
-            commit_polynomial(context, query_label, std::move(query_polynomial));
-            prove_route_argument(context, route_prefix(channel.channel), table, query, multiplicity, s.nodes, s.edges,
-                                 node_domain, edge_domain, {channel.target_node_label, target_edge_label(channel.channel)});
-            prove_shared_neighborhood_psq_openings(context, channel.channel, channel.weight_label);
+
+            const auto zeta = map_opening_point(context, *node_domain, *edge_domain);
+            const auto previous_labels = map_previous_labels(columns);
+            if (!verify_opening_group(context, "sn/map/zeta", map_zeta_labels(columns), zeta) ||
+                !verify_opening_group(context, "sn/map/next_node", {kMapNode}, zeta * node_domain->omega) ||
+                !verify_opening_group(context, "sn/map/next_edge", {kMapEdge}, zeta * edge_domain->omega) ||
+                !verify_opening_group(context, "sn/map/previous_edge", previous_labels, zeta * edge_domain->omega.inv()) ||
+                !verify_opening_group(context, "sn/map/at_one", {kMapEndpoint}, FieldElement::one()) ||
+                !required_opening_value(required_opening_group(context.proof, "sn/map/at_one"), kMapEndpoint).is_zero())
+                return false;
+            const auto &group = required_opening_group(context.proof, "sn/map/zeta");
+            const auto value = [&](const std::string &label) { return required_opening_value(group, label); };
+            const auto raw_quotient = [&](const std::string &label, const algebra::RootOfUnityDomain &domain)
+            {
+                const auto vanishing = domain.zero_polynomial_eval(zeta);
+                return vanishing * (value(label) - vanishing * value(quotient_mask_label(label)));
+            };
+            const auto residual = [&](const char *label, const char *next_group, const auto &domain, const auto &terms)
+            {
+                const auto interpolation = domain->barycentric_weights(zeta);
+                auto contribution = FieldElement::zero();
+                for (const auto &term : terms)
+                    contribution += algebra::dot_product(interpolation, term.weights) * value(term.label);
+                const auto next = required_opening_value(required_opening_group(context.proof, next_group), label);
+                const auto identities = protocol::reverse_sum_residual(interpolation.back(), value(label), next, contribution);
+                return identities.terminal + alpha * identities.step;
+            };
+            auto node_residual = residual(kMapNode, "sn/map/next_node", node_domain, columns.node);
+            auto edge_residual = residual(kMapEdge, "sn/map/next_edge", edge_domain, columns.edge);
+            const auto valid = evaluate_public_selector(s, valid_edge_selector(s), zeta);
+            std::vector<FieldElement> active_nodes(s.node_domain_size, FieldElement::zero());
+            std::fill_n(active_nodes.begin(), s.nodes, FieldElement::one());
+            const auto valid_node = selector_polynomial("sn/map/valid", active_nodes, node_domain).evaluate(zeta);
+            const auto start = evaluate_public_selector(s, starts, zeta);
+            const auto &previous = required_opening_group(context.proof, "sn/map/previous_edge");
+            auto power = alpha * alpha;
+            for (const auto &target : previous_labels)
+            {
+                edge_residual += power * protocol::target_segment_residual(valid, start, value(target), required_opening_value(previous, target));
+                power *= alpha;
+            }
+            for (const auto &source : map_padding_labels(columns.edge, true))
+            {
+                edge_residual += power * (FieldElement::one() - valid) * value(source);
+                power *= alpha;
+            }
+            power = alpha * alpha;
+            for (const auto &source : map_padding_labels(columns.node, false))
+            {
+                node_residual += power * (FieldElement::one() - valid_node) * value(source);
+                power *= alpha;
+            }
+            return node_residual == raw_quotient(kMapNodeQuotient, *node_domain) &&
+                   edge_residual == raw_quotient(kMapEdgeQuotient, *edge_domain) &&
+                   value(kBStar) - value(kU) * value(kPStarEdge) == raw_quotient(kProductQuotient, *edge_domain);
+        }
+
+        void absorb_psq_commitments(ProofVerifyContext &context, const std::string &channel)
+        {
+            const auto psq = psq_labels(channel);
+            if (!context.objects.contains(psq.target_edge))
+                absorb_recorded_commitment(context, psq.target_edge);
+            absorb_recorded_commitment(context, psq.state);
+            absorb_recorded_commitment(context, psq.quotient_step);
+            absorb_recorded_commitment(context, quotient_mask_label(psq.quotient_step));
+            absorb_recorded_commitment(context, psq.quotient_terminal);
+            absorb_recorded_commitment(context, quotient_mask_label(psq.quotient_terminal));
         }
 
         bool verify_channel_psq_and_route(ProofVerifyContext &context, const ChannelWitness &channel,
@@ -659,14 +1002,7 @@ namespace gatzk::mechanism::internal
             const auto &s = context.statement;
             const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
             const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
-            const auto psq = psq_labels(channel.channel);
-            absorb_recorded_commitment(context, psq.target_edge);
-            absorb_recorded_commitment(context, psq.state);
-            absorb_recorded_commitment(context, psq.quotient_step);
-            absorb_recorded_commitment(context, quotient_mask_label(psq.quotient_step));
-            absorb_recorded_commitment(context, psq.quotient_terminal);
-            absorb_recorded_commitment(context, quotient_mask_label(psq.quotient_terminal));
-
+            absorb_psq_commitments(context, channel.channel);
             const auto eta = context.transcript.challenge_excluding(route_prefix(channel.channel) + "/eta",
                                                                     [](const FieldElement &value) { return value.is_zero(); });
             absorb_recorded_commitment(context, route_prefix(channel.channel) + "/Table");
@@ -693,22 +1029,51 @@ namespace gatzk::mechanism::internal
         return verify_psq_openings(context, channel, weight_label);
     }
 
+    std::string integer_operand_commitments_digest(const PublicStatement &statement, const MechanismProof &proof)
+    {
+        auto material = std::string("zkGAT integer numerator operands");
+        material += statement.srs_manifest_sha256;
+        material += statement.pair_input_commitment_sha256;
+        for (const auto &label : source_commitment_labels(statement))
+        {
+            material += label;
+            material.push_back('\0');
+            const auto point = crypto::serialize(required_commitment(proof, label).point);
+            material.append(reinterpret_cast<const char *>(point.data()), point.size());
+        }
+        return sha256_hex(material);
+    }
+
     std::vector<std::string> shared_neighborhood_commitment_labels(const PublicStatement &s)
     {
         validate_topology(s);
         auto labels = shared_base_commitment_labels(s);
+        const bool integer = uses_integer_numerator(s.variant);
+        if (integer)
+        {
+            labels.insert(labels.end(), {target_edge_label("den"), target_edge_label("agg"), kMapNode, kMapEdge});
+            if (uses_shared_neighborhood(s.variant))
+                labels.insert(labels.end(), {kW, target_edge_label("shared")});
+        }
         for (const auto &channel : channels(s))
         {
             const auto psq = psq_prefix(channel);
-            labels.push_back(target_edge_label(channel));
+            if (!integer)
+                labels.push_back(target_edge_label(channel));
             labels.push_back(psq + "/state");
             labels.push_back(psq + "/Q_step");
             labels.push_back(quotient_mask_label(psq + "/Q_step"));
             labels.push_back(psq + "/Q_group_terminal");
             labels.push_back(quotient_mask_label(psq + "/Q_group_terminal"));
-            const auto route = route_labels(route_prefix(channel));
-            labels.insert(labels.end(), route.begin(), route.end());
+            if (!integer)
+            {
+                const auto route = route_labels(route_prefix(channel));
+                labels.insert(labels.end(), route.begin(), route.end());
+            }
         }
+        if (integer)
+            labels.insert(labels.end(), {kMapNodeQuotient, quotient_mask_label(kMapNodeQuotient),
+                                         kMapEdgeQuotient, quotient_mask_label(kMapEdgeQuotient), kProductQuotient, quotient_mask_label(kProductQuotient)});
         return labels;
     }
 
@@ -716,10 +1081,16 @@ namespace gatzk::mechanism::internal
     {
         validate_topology(s);
         std::vector<std::string> labels;
+        const bool integer = uses_integer_numerator(s.variant);
+        if (integer)
+            labels = {"sn/map/zeta", "sn/map/next_node", "sn/map/next_edge", "sn/map/previous_edge", "sn/map/at_one"};
         for (const auto &channel : channels(s))
         {
-            const auto route = route_opening_group_labels(route_prefix(channel));
-            labels.insert(labels.end(), route.begin(), route.end());
+            if (!integer)
+            {
+                const auto route = route_opening_group_labels(route_prefix(channel));
+                labels.insert(labels.end(), route.begin(), route.end());
+            }
             labels.push_back(psq_prefix(channel) + "/open/step");
             labels.push_back(psq_prefix(channel) + "/open/step_next");
             labels.push_back(psq_prefix(channel) + "/open/group_terminal");
@@ -731,110 +1102,190 @@ namespace gatzk::mechanism::internal
     {
         const auto &s = context.statement;
         validate_topology(s);
-        const auto raw = make_raw_witness(context);
-        commit_raw_witness(context, raw);
+        const bool integer = uses_integer_numerator(s.variant);
+        if (integer)
+            commit_integer_sources(context);
+        else
+            commit_raw_witness(context, make_raw_witness(context));
 
-        // Width folding is Fiat-Shamir bound after all lane commitments. Both node targets and edge values
-        // use exactly the same challenge so destination sums remain tied to the folded edge column.
         const auto xi = context.transcript.challenge_excluding("sn/width_fold_xi", [](const FieldElement &x) { return x.is_zero(); });
-        FieldElement xi_power = FieldElement::one();
-        std::vector<std::pair<std::string, FieldElement>> edge_terms;
-        std::vector<std::pair<std::string, FieldElement>> node_terms;
+        const auto node_label = integer ? kJStar : kHaggStar;
+        const auto weight_label = integer ? kBStar : kVStar;
+        const auto first_fold = integer ? kPStar : kVStar;
+        std::vector<std::pair<std::string, FieldElement>> first_terms, target_terms;
+        auto xi_power = FieldElement::one();
         for (std::size_t lane = 0; lane < s.width; ++lane)
         {
-            edge_terms.emplace_back(v_label(lane), xi_power);
-            node_terms.emplace_back(hagg_label(lane), xi_power);
+            first_terms.emplace_back(integer ? projection_label(lane) : v_label(lane), xi_power);
+            target_terms.emplace_back(integer ? numerator_label(lane) : hagg_label(lane), xi_power);
             xi_power *= xi;
         }
-        derive_linear_commitment(context, kVStar, edge_terms);
-        derive_linear_commitment(context, kHaggStar, node_terms);
-        require_linear_mask_lineage(context, kVStar, edge_terms);
-        require_linear_mask_lineage(context, kHaggStar, node_terms);
+        derive_linear_commitment(context, first_fold, first_terms);
+        derive_linear_commitment(context, node_label, target_terms);
+        require_linear_mask_lineage(context, first_fold, first_terms);
+        require_linear_mask_lineage(context, node_label, target_terms);
 
-        std::vector<FieldElement> folded_edges(s.edges, FieldElement::zero());
-        std::vector<FieldElement> folded_targets(s.nodes, FieldElement::zero());
-        xi_power = FieldElement::one();
-        for (std::size_t lane = 0; lane < s.width; ++lane)
+        const auto active_values = [&](const std::string &label, std::size_t count)
         {
-            for (std::size_t edge = 0; edge < s.edges; ++edge)
-                folded_edges[edge] += xi_power * raw.v[lane][edge];
-            for (std::size_t node = 0; node < s.nodes; ++node)
-                folded_targets[node] += xi_power * raw.hagg[lane][node];
-            xi_power *= xi;
-        }
-
-        std::vector<FieldElement> shared_weights;
-        std::vector<FieldElement> shared_targets;
-
-        if (s.variant == Variant::Original)
-        {
-            const auto lambda = context.transcript.challenge_excluding("sn/shared_lambda", [](const FieldElement &x) { return x.is_zero(); });
-            const std::vector<std::pair<std::string, FieldElement>> weight_terms{{kU, FieldElement::one()}, {kVStar, lambda}};
-            const std::vector<std::pair<std::string, FieldElement>> target_terms{{kSum, FieldElement::one()}, {kHaggStar, lambda}};
-            derive_linear_commitment(context, kW, weight_terms);
-            derive_linear_commitment(context, kT, target_terms);
-            require_linear_mask_lineage(context, kW, weight_terms);
-            require_linear_mask_lineage(context, kT, target_terms);
-            shared_weights.resize(s.edges, FieldElement::zero());
-            shared_targets.resize(s.nodes, FieldElement::zero());
-            for (std::size_t edge = 0; edge < s.edges; ++edge)
-                shared_weights[edge] = raw.u[edge] + lambda * folded_edges[edge];
-            for (std::size_t node = 0; node < s.nodes; ++node)
-                shared_targets[node] = raw.sum[node] + lambda * folded_targets[node];
-        }
-
+            const auto &values = context.objects.at(label).opening_polynomial->values();
+            return std::vector<FieldElement>(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(count));
+        };
+        const auto u = active_values(kU, s.edges);
+        const auto denominator = active_values(kSum, s.nodes);
+        const auto folded_targets = active_values(node_label, s.nodes);
         const auto starts = group_start_selector(s);
         const auto ends = group_end_selector(s, starts);
-        const auto multiplicity = node_multiplicities(s);
-        const auto route_channels = make_channel_witnesses(s, raw, folded_edges, folded_targets, shared_weights, shared_targets);
-        for (const auto &channel : route_channels)
-            commit_channel_psq_and_route(context, channel, starts, ends, multiplicity);
+        MappingColumns mapping;
+        std::vector<FieldElement> node_projection, edge_projection, folded_edges;
+        if (integer)
+        {
+            node_projection = active_values(kPStar, s.nodes);
+            edge_projection.resize(s.edges);
+            folded_edges.resize(s.edges);
+            for (std::size_t edge = 0; edge < s.edges; ++edge)
+            {
+                edge_projection[edge] = node_projection[s.topology[edge].src];
+                folded_edges[edge] = u[edge] * edge_projection[edge];
+            }
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            commit_masked_evaluations(context, kPStarEdge, pad_to_domain(edge_projection, s.edge_domain_size), edge_domain, 8);
+            commit_masked_evaluations(context, kBStar, pad_to_domain(folded_edges, s.edge_domain_size), edge_domain, 8);
+            const std::vector<ChannelWitness> fixed_targets{{"den", {}, {}, kSum, denominator}, {"agg", {}, {}, kJStar, folded_targets}};
+            for (const auto &target : fixed_targets)
+                commit_masked_evaluations(context, target_edge_label(target.channel),
+                    pad_to_domain(edge_target_values(s, target.targets), s.edge_domain_size), edge_domain, 8);
+            mapping = begin_integer_mapping(context, fixed_targets, starts);
+        }
+        else
+            folded_edges = active_values(kVStar, s.edges);
+
+        std::vector<ChannelWitness> route_channels;
+        if (uses_shared_neighborhood(s.variant))
+        {
+            const auto lambda = context.transcript.challenge_excluding("sn/shared_lambda", [](const FieldElement &x) { return x.is_zero(); });
+            const std::vector<std::pair<std::string, FieldElement>> weight_terms{{kU, FieldElement::one()}, {weight_label, lambda}};
+            derive_linear_commitment(context, kW, weight_terms);
+            require_linear_mask_lineage(context, kW, weight_terms);
+            if (integer)
+            {
+                const std::vector<std::pair<std::string, FieldElement>> edge_terms{
+                    {target_edge_label("den"), FieldElement::one()}, {target_edge_label("agg"), lambda}};
+                derive_linear_commitment(context, target_edge_label("shared"), edge_terms);
+                require_linear_mask_lineage(context, target_edge_label("shared"), edge_terms);
+                route_channels.push_back(ChannelWitness{"shared", kW, active_values(kW, s.edges), {}, {}});
+            }
+            else
+            {
+                const std::vector<std::pair<std::string, FieldElement>> sum_terms{{kSum, FieldElement::one()}, {node_label, lambda}};
+                derive_linear_commitment(context, kT, sum_terms);
+                require_linear_mask_lineage(context, kT, sum_terms);
+                route_channels.push_back(ChannelWitness{"shared", kW, active_values(kW, s.edges), kT, active_values(kT, s.nodes)});
+            }
+        }
+        else
+        {
+            route_channels.push_back(ChannelWitness{"den", kU, u, kSum, denominator});
+            route_channels.push_back(ChannelWitness{"agg", weight_label, std::move(folded_edges), node_label, folded_targets});
+        }
+
+        if (integer)
+        {
+            for (const auto &channel : route_channels)
+                build_and_commit_psq(context, channel.channel, channel.weight_label, channel.weights, channel.targets, starts, ends);
+            prove_integer_mapping(context, mapping, starts);
+            for (const auto &channel : route_channels)
+                prove_shared_neighborhood_psq_openings(context, channel.channel, channel.weight_label);
+        }
+        else
+        {
+            const auto multiplicity = node_multiplicities(s);
+            for (const auto &channel : route_channels)
+                commit_channel_psq_and_route(context, channel, starts, ends, multiplicity);
+        }
     }
 
     bool verify_shared_neighborhood(ProofVerifyContext &context)
     {
         const auto &s = context.statement;
         validate_topology(s);
+        const bool integer = uses_integer_numerator(s.variant);
         for (const auto &label : source_commitment_labels(s))
             absorb_recorded_commitment(context, label);
 
         const auto xi = context.transcript.challenge_excluding("sn/width_fold_xi", [](const FieldElement &x) { return x.is_zero(); });
-        FieldElement xi_power = FieldElement::one();
-        std::vector<std::pair<std::string, FieldElement>> edge_terms;
-        std::vector<std::pair<std::string, FieldElement>> node_terms;
+        const auto node_label = integer ? kJStar : kHaggStar;
+        const auto weight_label = integer ? kBStar : kVStar;
+        const auto first_fold = integer ? kPStar : kVStar;
+        auto xi_power = FieldElement::one();
+        std::vector<std::pair<std::string, FieldElement>> first_terms, target_terms;
         for (std::size_t lane = 0; lane < s.width; ++lane)
         {
-            edge_terms.emplace_back(v_label(lane), xi_power);
-            node_terms.emplace_back(hagg_label(lane), xi_power);
+            first_terms.emplace_back(integer ? projection_label(lane) : v_label(lane), xi_power);
+            target_terms.emplace_back(integer ? numerator_label(lane) : hagg_label(lane), xi_power);
             xi_power *= xi;
         }
-        if (!verify_linear_commitment_point(context.proof, kVStar, edge_terms) ||
-            !verify_linear_commitment_point(context.proof, kHaggStar, node_terms))
+        if (!verify_linear_commitment_point(context.proof, first_fold, first_terms) ||
+            !verify_linear_commitment_point(context.proof, node_label, target_terms))
             return false;
-        absorb_recorded_commitment(context, kVStar);
-        absorb_recorded_commitment(context, kHaggStar);
+        absorb_recorded_commitment(context, first_fold);
+        absorb_recorded_commitment(context, node_label);
+        const auto starts = group_start_selector(s);
+        MappingColumns mapping;
+        if (integer)
+        {
+            absorb_recorded_commitment(context, kPStarEdge);
+            absorb_recorded_commitment(context, kBStar);
+            absorb_recorded_commitment(context, target_edge_label("den"));
+            absorb_recorded_commitment(context, target_edge_label("agg"));
+            const std::vector<ChannelWitness> fixed_targets{{"den", {}, {}, kSum, {}}, {"agg", {}, {}, kJStar, {}}};
+            mapping = begin_integer_mapping(context, fixed_targets, starts);
+        }
 
         std::vector<ChannelWitness> route_channels;
-        if (s.variant == Variant::Original)
+        if (uses_shared_neighborhood(s.variant))
         {
             const auto lambda = context.transcript.challenge_excluding("sn/shared_lambda", [](const FieldElement &x) { return x.is_zero(); });
-            if (!verify_linear_commitment_point(context.proof, kW, {{kU, FieldElement::one()}, {kVStar, lambda}}) ||
-                !verify_linear_commitment_point(context.proof, kT, {{kSum, FieldElement::one()}, {kHaggStar, lambda}}))
+            if (!verify_linear_commitment_point(context.proof, kW, {{kU, FieldElement::one()}, {weight_label, lambda}}))
                 return false;
             absorb_recorded_commitment(context, kW);
-            absorb_recorded_commitment(context, kT);
+            if (integer)
+            {
+                if (!verify_linear_commitment_point(context.proof, target_edge_label("shared"),
+                        {{target_edge_label("den"), FieldElement::one()}, {target_edge_label("agg"), lambda}}))
+                    return false;
+                absorb_recorded_commitment(context, target_edge_label("shared"));
+            }
+            else
+            {
+                if (!verify_linear_commitment_point(context.proof, kT, {{kSum, FieldElement::one()}, {node_label, lambda}}))
+                    return false;
+                absorb_recorded_commitment(context, kT);
+            }
             route_channels.push_back(ChannelWitness{"shared", kW, {}, kT, {}});
         }
         else
         {
             route_channels.push_back(ChannelWitness{"den", kU, {}, kSum, {}});
-            route_channels.push_back(ChannelWitness{"agg", kVStar, {}, kHaggStar, {}});
+            route_channels.push_back(ChannelWitness{"agg", weight_label, {}, node_label, {}});
         }
 
-        const auto multiplicity = node_multiplicities(s);
-        for (const auto &channel : route_channels)
-            if (!verify_channel_psq_and_route(context, channel, multiplicity))
+        if (integer)
+        {
+            for (const auto &channel : route_channels)
+                absorb_psq_commitments(context, channel.channel);
+            if (!verify_integer_mapping(context, mapping, starts))
                 return false;
+            for (const auto &channel : route_channels)
+                if (!verify_shared_neighborhood_psq_openings(context, channel.channel, channel.weight_label))
+                    return false;
+        }
+        else
+        {
+            const auto multiplicity = node_multiplicities(s);
+            for (const auto &channel : route_channels)
+                if (!verify_channel_psq_and_route(context, channel, multiplicity))
+                    return false;
+        }
         return true;
     }
 }

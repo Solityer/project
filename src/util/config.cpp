@@ -1,4 +1,4 @@
-#include "gatzk/util/config.hpp"
+#include "util/config.hpp"
 
 #include <algorithm>
 #include <cctype>

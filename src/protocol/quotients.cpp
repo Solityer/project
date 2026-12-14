@@ -1,4 +1,5 @@
-#include "gatzk/protocol/quotients.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/quotients.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -13,9 +14,9 @@
 #include <thread>
 #include <limits>
 
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/t_edge_program.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/t_edge_program.hpp"
 
 namespace gatzk::protocol
 {
@@ -2748,7 +2749,7 @@ namespace gatzk::protocol
 
             constexpr std::size_t kMinimumRowsPerWorker = 64;
 
-            const auto hardware_workers = std::max<std::size_t>(1, static_cast<std::size_t>(std::thread::hardware_concurrency()));
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             const auto operations_row_threshold = spec.width == 0
                                                       ? std::numeric_limits<std::size_t>::max()

@@ -3,9 +3,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "gatzk/protocol/prover.hpp"
-#include "gatzk/protocol/verifier_context.hpp"
-#include "gatzk/util/config.hpp"
+#include "protocol/prover.hpp"
+#include "protocol/verifier_context.hpp"
+#include "util/config.hpp"
 
 namespace
 {

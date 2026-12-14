@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <vector>
 
-#include "gatzk/algebra/domain_evaluation.hpp"
-#include "gatzk/protocol/proof.hpp"
+#include "algebra/domain_evaluation.hpp"
+#include "protocol/proof.hpp"
 
 namespace gatzk::protocol::internal
 {

@@ -1,4 +1,4 @@
-#include "gatzk/crypto/cuda_msm.hpp"
+#include "crypto/cuda_msm.hpp"
 
 #include <cuda_runtime.h>
 
@@ -19,11 +19,11 @@
 #include <utility>
 #include <vector>
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/crypto/curve.hpp"
-#include "gatzk/util/effective_memory.hpp"
-#include "gatzk/util/logging.hpp"
-#include "gatzk/util/route2.hpp"
+#include "algebra/vector_ops.hpp"
+#include "crypto/curve.hpp"
+#include "util/effective_memory.hpp"
+#include "util/logging.hpp"
+#include "util/route2.hpp"
 
 #include "curves/params/bls12_381.cuh"
 #include "msm/msm.cuh"

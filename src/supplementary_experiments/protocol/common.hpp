@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "gatzk/mechanism/internal.hpp"
+#include "mechanism/internal.hpp"
 
 namespace gatzk::supplementary
 {

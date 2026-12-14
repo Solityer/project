@@ -1,15 +1,15 @@
 #include "protocol/common.hpp"
 
 #include "protocol/exp3_inventory.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/data/loader.hpp"
-#include "gatzk/model/gat.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/trace.hpp"
-#include "gatzk/util/config.hpp"
+#include "algebra/vector_ops.hpp"
+#include "data/loader.hpp"
+#include "model/gat.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/trace.hpp"
+#include "util/config.hpp"
 #include "mechanism/codec.hpp"
 #include "mechanism/real_input.hpp"
-#include "gatzk/util/route2.hpp"
+#include "util/route2.hpp"
 
 #include <algorithm>
 #include <array>

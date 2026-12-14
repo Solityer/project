@@ -1,4 +1,4 @@
-#include "gatzk/util/spill_arena_accounting.hpp"
+#include "util/spill_arena_accounting.hpp"
 
 #include <limits>
 #include <stdexcept>

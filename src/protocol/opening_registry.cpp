@@ -1,4 +1,5 @@
-#include "gatzk/protocol/opening_registry.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/opening_registry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,9 +13,9 @@
 #include <tuple>
 #include <unordered_set>
 
-#include "gatzk/crypto/curve.hpp"
-#include "gatzk/crypto/transcript.hpp"
-#include "gatzk/protocol/challenges.hpp"
+#include "crypto/curve.hpp"
+#include "crypto/transcript.hpp"
+#include "protocol/challenges.hpp"
 
 namespace gatzk::protocol
 {
@@ -383,7 +384,7 @@ namespace gatzk::protocol
 
         constexpr std::size_t kMaximumIdentityWorkers = 16;
 
-        const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto hardware_workers = gatzk::util::available_cpu_threads();
 
         const auto size_workers = std::max<std::size_t>(1, (missing_indices.size() + kMinimumIdentitiesPerWorker - 1) / kMinimumIdentitiesPerWorker);
 

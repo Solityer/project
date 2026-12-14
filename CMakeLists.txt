@@ -24,31 +24,23 @@ set_property(CACHE GATZK_CRYPTO_BACKEND PROPERTY STRINGS mcl)
 
 find_package(Threads REQUIRED)
 find_package(OpenSSL REQUIRED)
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 set(GATZK_GENERATED_INCLUDE_DIR "${CMAKE_BINARY_DIR}/generated")
-set(GATZK_BUILD_PROVENANCE_HEADER "${GATZK_GENERATED_INCLUDE_DIR}/gatzk/build_provenance.hpp")
-set(GATZK_SOURCE_MANIFEST "${GATZK_GENERATED_INCLUDE_DIR}/gatzk/source_manifest.json")
-file(MAKE_DIRECTORY "${GATZK_GENERATED_INCLUDE_DIR}/gatzk")
-set(
-    GATZK_BUILD_FLAGS
-    "CXX=${CMAKE_CXX_FLAGS};BUILD=${CMAKE_BUILD_TYPE};NATIVE=${GATZK_ENABLE_NATIVE_ARCH};CUDA=${GATZK_ENABLE_CUDA_BACKEND};FAST_MSM=${GATZK_ENABLE_FAST_MSM_DEFAULT};PARALLEL_FFT=${GATZK_ENABLE_PARALLEL_FFT_DEFAULT};PACKED_FFT=${GATZK_ENABLE_PACKED_FFT_DEFAULT};ROTATED_FFT_KERNEL=${GATZK_ENABLE_ROTATED_FFT_KERNEL_DEFAULT};COMPACT_TRACE_LAYOUT=${GATZK_ENABLE_COMPACT_TRACE_LAYOUT_DEFAULT};FAST_VERIFY=${GATZK_ENABLE_FAST_VERIFY_PAIRING_DEFAULT}"
-)
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/build_provenance.py" --root "${PROJECT_SOURCE_DIR}" --output
-                        "${GATZK_BUILD_PROVENANCE_HEADER}" --source-manifest-output "${GATZK_SOURCE_MANIFEST}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
-                        --compiler-version "${CMAKE_CXX_COMPILER_VERSION}" --build-type "${CMAKE_BUILD_TYPE}" --flags "${GATZK_BUILD_FLAGS}"
-                RESULT_VARIABLE GATZK_PROVENANCE_RESULT)
-if(NOT GATZK_PROVENANCE_RESULT EQUAL 0)
-    message(FATAL_ERROR "failed to generate source-locked build provenance")
-endif()
 if(GATZK_ENABLE_NATIVE_ARCH)
     include(CheckCXXCompilerFlag)
     check_cxx_compiler_flag("-march=native" GATZK_CXX_SUPPORTS_MARCH_NATIVE)
 endif()
+string(TOUPPER "${CMAKE_BUILD_TYPE}" GATZK_BUILD_TYPE_UPPER)
+set(GATZK_BUILD_FLAGS "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${GATZK_BUILD_TYPE_UPPER}}")
+if(GATZK_ENABLE_NATIVE_ARCH AND GATZK_CXX_SUPPORTS_MARCH_NATIVE AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    string(APPEND GATZK_BUILD_FLAGS " -march=native")
+endif()
+configure_file(cmake/BuildConfiguration.hpp.in "${GATZK_GENERATED_INCLUDE_DIR}/build_configuration.hpp" @ONLY)
 
 include(cmake/ConfigureMCL.cmake)
 
 if(GATZK_ENABLE_CUDA_BACKEND)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
         if(CMAKE_VERSION VERSION_LESS 3.24)
             message(FATAL_ERROR "GAT-ZKML: CUDA builds require an explicit " "-DCMAKE_CUDA_ARCHITECTURES=<architecture> with CMake < 3.24")
@@ -67,9 +59,11 @@ set(GATZK_SOURCES
     src/crypto/transcript.cpp src/data/loader.cpp src/model/gat.cpp src/protocol/lookup.cpp src/protocol/challenges.cpp src/protocol/opening_registry.cpp
     src/protocol/artifact_export.cpp src/protocol/internal/t_edge_descriptor.cpp src/protocol/prover.cpp src/protocol/proof_codec.cpp src/protocol/psq.cpp
     src/protocol/quotients.cpp src/protocol/schema.cpp src/protocol/schema_labels.cpp src/protocol/trace.cpp src/protocol/verifier.cpp
-    src/protocol/verifier_context.cpp src/protocol/verifier_registration_artifact.cpp src/protocol/zkmap.cpp src/util/config.cpp src/util/logging.cpp
+    src/protocol/verifier_context.cpp src/protocol/verifier_registration_artifact.cpp src/protocol/weighted_sum.cpp src/protocol/zkmap.cpp src/util/config.cpp src/util/logging.cpp
     src/util/route2.cpp src/protocol/cuda_t_edge_stub.cpp src/protocol/cuda_t_fh_stub.cpp src/mechanism/runtime.cpp src/mechanism/route.cpp src/mechanism/codec.cpp
     src/mechanism/feature_folding.cpp src/mechanism/shared_neighborhood.cpp src/mechanism/real_input.cpp)
+
+list(APPEND GATZK_SOURCES src/protocol/crpc.cpp)
 
 if(GATZK_ENABLE_CUDA_BACKEND)
     list(APPEND GATZK_SOURCES src/algebra/cuda_backend.cu src/algebra/cuda_ntt.cu src/crypto/cuda_msm.cu src/protocol/cuda_t_edge.cu src/protocol/cuda_t_fh.cu)
@@ -118,12 +112,14 @@ endif()
 add_library(gatzkml STATIC ${GATZK_SOURCES})
 target_include_directories(gatzkml PUBLIC "${GATZK_GENERATED_INCLUDE_DIR}" ${PROJECT_SOURCE_DIR}/include)
 target_include_directories(gatzkml PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(gatzkml SYSTEM PRIVATE "${gatzk_mcl_source_SOURCE_DIR}/src")
 target_compile_options(gatzkml PRIVATE -Wall -Wextra -Wpedantic)
 if(GATZK_ENABLE_NATIVE_ARCH AND GATZK_CXX_SUPPORTS_MARCH_NATIVE)
     target_compile_options(gatzkml PRIVATE $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:-march=native>)
 endif()
 target_compile_definitions(gatzkml
-                           PUBLIC GATZK_CRYPTO_BACKEND_NAME="${GATZK_SELECTED_BACKEND}"
+                           PUBLIC GATZK_CRYPTO_BACKEND_NAME="mcl"
+                                  GATZK_USE_MCL=1
                                   GATZK_ENABLE_FAST_MSM_DEFAULT=$<IF:$<BOOL:${GATZK_ENABLE_FAST_MSM_DEFAULT}>,1,0>
                                   GATZK_ENABLE_PARALLEL_FFT_DEFAULT=$<IF:$<BOOL:${GATZK_ENABLE_PARALLEL_FFT_DEFAULT}>,1,0>
                                   GATZK_ENABLE_PACKED_FFT_DEFAULT=$<IF:$<BOOL:${GATZK_ENABLE_PACKED_FFT_DEFAULT}>,1,0>
@@ -133,13 +129,7 @@ target_compile_definitions(gatzkml
                                   GATZK_ENABLE_CUDA_BACKEND=$<IF:$<BOOL:${GATZK_ENABLE_CUDA_BACKEND}>,1,0>
                                   GATZK_CANONICAL_SCALE_CHAIN_PATH="${PROJECT_SOURCE_DIR}/configs/quantization_scale_chain.cfg")
 
-if(GATZK_USE_MCL)
-    target_compile_definitions(gatzkml PUBLIC GATZK_USE_MCL=1)
-    target_include_directories(gatzkml PUBLIC ${GATZK_MCL_INCLUDE_DIRS})
-    target_link_libraries(gatzkml PUBLIC ${GATZK_MCL_LIBRARIES})
-endif()
-
-target_link_libraries(gatzkml PUBLIC Threads::Threads OpenSSL::Crypto)
+target_link_libraries(gatzkml PUBLIC gatzk_mcl Threads::Threads OpenSSL::Crypto)
 
 if(GATZK_ENABLE_CUDA_BACKEND)
     target_link_libraries(gatzkml PUBLIC CUDA::cudart PRIVATE gatzk_icicle_bls12_381_msm gatzk_icicle_bls12_381_ntt)
@@ -161,3 +151,5 @@ target_link_libraries(gatzk_registry_inspect PRIVATE gatzkml)
 add_executable(gatzk_srs_setup tools/srs/generate_srs.cpp)
 target_include_directories(gatzk_srs_setup PRIVATE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(gatzk_srs_setup PRIVATE gatzkml)
+
+add_subdirectory(tests EXCLUDE_FROM_ALL)

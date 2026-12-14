@@ -1,4 +1,4 @@
-#include "gatzk/util/trace_spill.hpp"
+#include "util/trace_spill.hpp"
 
 #include <array>
 #include <algorithm>

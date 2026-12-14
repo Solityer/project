@@ -1,9 +1,9 @@
-#include "gatzk/protocol/schema.hpp"
+#include "protocol/schema.hpp"
 
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/proof.hpp"
-#include "gatzk/protocol/quotients.hpp"
-#include "gatzk/data/loader.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/proof.hpp"
+#include "protocol/quotients.hpp"
+#include "data/loader.hpp"
 
 #include <algorithm>
 #include <cmath>

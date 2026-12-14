@@ -42,6 +42,18 @@ use crate::{
     },
 };
 
+fn advice_gpu_counts() -> (u64, u64, u64, u64, u64) {
+    #[cfg(feature = "icicle_gpu")]
+    {
+        let counts = crate::icicle::execution_stats();
+        (counts.0, counts.1, counts.12, counts.13, counts.4)
+    }
+    #[cfg(not(feature = "icicle_gpu"))]
+    {
+        (0, 0, 0, 0, 0)
+    }
+}
+
 #[cfg(feature = "mv-lookup")]
 /// Returns the native in-memory sizes used to account prepared lookup state.
 pub fn native_mv_lookup_resource_layout<C: crate::arithmetic::CurveAffine>() -> (usize, usize, usize) {
@@ -978,7 +990,7 @@ where
             .next()
             .expect("constraint system must expose its initial advice phase");
         for current_phase in pk.vk.cs.phases() {
-            let phase_gpu_stats_before = crate::icicle::execution_stats();
+            let phase_gpu_stats_before = advice_gpu_counts();
             let mut synthesis_ms = 0.0;
             let mut materialize_ms = 0.0;
             let mut commitment_ms = 0.0;
@@ -1105,7 +1117,7 @@ where
                         poly,
                         unusable_rows_start,
                     );
-                    let gpu_stats_before = crate::icicle::execution_stats();
+                    let gpu_stats_before = advice_gpu_counts();
                     let commitment = if let Some(entries) = sparse_entries {
                         sparse_commit_columns += 1;
                         if current_phase == initial_advice_phase {
@@ -1129,7 +1141,7 @@ where
                             params.commit_lagrange(poly, blind)
                         }
                     };
-                    let gpu_stats_after = crate::icicle::execution_stats();
+                    let gpu_stats_after = advice_gpu_counts();
                     let gpu_msm_calls = gpu_stats_after.0.saturating_sub(gpu_stats_before.0);
                     logical_gpu_scalar_input_bytes += (poly.len() as u128)
                         * (std::mem::size_of::<Scheme::Scalar>() as u128)
@@ -1177,7 +1189,7 @@ where
                 }
             }
 
-            let phase_gpu_stats_after = crate::icicle::execution_stats();
+            let phase_gpu_stats_after = advice_gpu_counts();
             println!(
                 "EZKL_NATIVE_PHASE DONE stage=advice_phase phase={:?} synthesize_ms={:.3} materialize_ms={:.3} commit_ms={:.3} normalize_ms={:.3} transcript_ms={:.3} empty_event_columns={} sparse_commit_columns={} dense_commit_columns={} gpu_msm_calls={} gpu_msm_chunks={} gpu_msm_precompute_calls={} gpu_msm_cached_chunks={} gpu_sync_operations={} logical_gpu_msm_scalar_input_bytes={}",
                 current_phase,
@@ -1191,8 +1203,8 @@ where
                 dense_commit_columns,
                 phase_gpu_stats_after.0.saturating_sub(phase_gpu_stats_before.0),
                 phase_gpu_stats_after.1.saturating_sub(phase_gpu_stats_before.1),
-                phase_gpu_stats_after.12.saturating_sub(phase_gpu_stats_before.12),
-                phase_gpu_stats_after.13.saturating_sub(phase_gpu_stats_before.13),
+                phase_gpu_stats_after.2.saturating_sub(phase_gpu_stats_before.2),
+                phase_gpu_stats_after.3.saturating_sub(phase_gpu_stats_before.3),
                 phase_gpu_stats_after.4.saturating_sub(phase_gpu_stats_before.4),
                 logical_gpu_scalar_input_bytes,
             );
@@ -3082,7 +3094,7 @@ mod assigned_event_tests {
         std::fs::create_dir(&base).expect("create sparse advice scratch parent");
         let spill = native_spill_scope(&base).expect("create sparse advice spill scope");
         let params = ParamsKZG::<Bn256>::new(K);
-        let stats_before = crate::icicle::execution_stats();
+        let stats_before = advice_gpu_counts();
         let domain_len = params.n() as usize;
         let tail_start = domain_len - 9;
 
@@ -3142,7 +3154,7 @@ mod assigned_event_tests {
         drop(unblinded);
         drop(spill);
         std::fs::remove_dir_all(base).expect("remove sparse advice scratch parent");
-        let stats_after = crate::icicle::execution_stats();
+        let stats_after = advice_gpu_counts();
         assert_eq!(stats_after.0, stats_before.0, "CPU oracle must not invoke GPU MSM");
         assert_eq!(stats_after.1, stats_before.1, "CPU oracle must not launch GPU MSM chunks");
     }

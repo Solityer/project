@@ -1,4 +1,4 @@
-#include "gatzk/protocol/psq.hpp"
+#include "protocol/psq.hpp"
 
 #include <stdexcept>
 

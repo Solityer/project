@@ -1,4 +1,4 @@
-#include "gatzk/protocol/cuda_t_edge.hpp"
+#include "protocol/cuda_t_edge.hpp"
 
 namespace gatzk::protocol
 {

@@ -24,6 +24,7 @@ struct Options {
     std::string public_logits;
     std::string artifact;
     std::string report;
+    std::string expected_registration_digest;
     bool help = false;
     bool capabilities = false;
 };
@@ -136,6 +137,8 @@ Options parse_options(int argc, char** argv) {
             options.artifact = argv[++i];
         else if (arg == "--report" && i + 1 < argc)
             options.report = argv[++i];
+        else if (arg == "--expected-registration-digest" && i + 1 < argc)
+            options.expected_registration_digest = argv[++i];
         else
             throw std::runtime_error("unknown or incomplete argument: " + arg);
     }
@@ -143,6 +146,9 @@ Options parse_options(int argc, char** argv) {
     if (options.verifier_context.empty() || options.public_logits.empty() || options.artifact.empty()) {
         throw std::runtime_error("--verifier-context, --public-logits and --artifact are required");
     }
+    const auto& digest = options.expected_registration_digest;
+    if (digest.size() != 64 || digest.find_first_not_of("0123456789abcdef") != std::string::npos)
+        throw std::runtime_error("--expected-registration-digest must identify the trusted model registration");
     return options;
 }
 
@@ -166,7 +172,8 @@ std::string report_json(const std::string& status, const std::string& reason, co
                         const GatProofArtifact* proof_artifact = nullptr,
                         const std::string* artifact_wire = nullptr,
                         double decode_crypto_ms = 0.0,
-                        double verify_crypto_ms = 0.0) {
+                        double verify_crypto_ms = 0.0,
+                        double verification_request_ms = 0.0) {
     const std::string dataset = public_context == nullptr ? std::string() : public_context->registration.dataset;
     const std::string backend = public_context == nullptr ? std::string() : public_context->backend;
     const std::string plan_digest = public_context == nullptr ? std::string() : public_context->plan.plan_digest;
@@ -216,6 +223,7 @@ std::string report_json(const std::string& status, const std::string& reason, co
         << "  \"decode_crypto_ms\": " << decode_crypto_ms << ",\n"
         << "  \"verify_crypto_ms\": " << verify_crypto_ms << ",\n"
         << "  \"crypto_verify_ms\": " << crypto_verify_ms << ",\n"
+        << "  \"verification_request_with_io_ms\": " << verification_request_ms << ",\n"
         << "  \"reason\": \"" << json_escape(reason) << "\"\n"
         << "}\n";
     return out.str();
@@ -224,6 +232,7 @@ std::string report_json(const std::string& status, const std::string& reason, co
 void print_help() {
     std::cout << "Usage: zkgpt_gat_verifier --verifier-context <relative-binary> "
                  "--public-logits <relative-text> --artifact <relative-artifact> "
+                 "--expected-registration-digest <hex> "
                  "[--baseline-root <zkGPT-root>] [--report <relative-json>]\n"
                  "       zkgpt_gat_verifier --capabilities\n"
                  "The verifier reads only the complete v5 public context, public logits and proof artifact.\n";
@@ -260,7 +269,11 @@ int main(int argc, char** argv) {
         std::string context_reason;
         std::cerr << "[zkGPT][verifier] public_context_load_plan_restore_begin\n" << std::flush;
         const auto context_load_begin = std::chrono::steady_clock::now();
-        const bool context_loaded = zkgpt::gat::read_verifier_context(context_path, context, &context_reason);
+        bool context_loaded = zkgpt::gat::read_verifier_context(context_path, context, &context_reason);
+        if (context_loaded && context.registration.registration_digest != options.expected_registration_digest) {
+            context_loaded = false;
+            context_reason = "serialized context model registration differs from trusted registration";
+        }
         const double context_load_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - context_load_begin).count();
         std::cerr << "[zkGPT][verifier] public_context_load_plan_restore_complete elapsed_ms=" << context_load_ms << " ok=" << (context_loaded ? "true" : "false") << '\n' << std::flush;
         if (!context_loaded) {
@@ -332,18 +345,20 @@ int main(int argc, char** argv) {
         std::cerr << "[zkGPT][verifier] crypto_verify_begin\n" << std::flush;
         const auto crypto_verify_begin = std::chrono::steady_clock::now();
         const bool crypto_verified = zkgpt::gat::verify_gat(context, artifact, &verify_reason);
-        const double verify_crypto_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - crypto_verify_begin).count();
+        const auto verification_end = std::chrono::steady_clock::now();
+        const double verify_crypto_ms = std::chrono::duration<double, std::milli>(verification_end - crypto_verify_begin).count();
+        const double verification_request_ms = std::chrono::duration<double, std::milli>(verification_end - context_load_begin).count();
         std::cerr << "[zkGPT][verifier] crypto_verify_complete elapsed_ms=" << verify_crypto_ms << " ok=" << (crypto_verified ? "true" : "false") << '\n' << std::flush;
         if (!crypto_verified) {
             const std::string report = report_json("REJECTED", verify_reason.empty() ? "verify_gat rejected proof" : verify_reason, statement_digest,
                                                    context_rel, logits_rel, artifact_rel, &context, &artifact, &artifact_wire,
-                                                   decode_crypto_ms, verify_crypto_ms);
+                                                   decode_crypto_ms, verify_crypto_ms, verification_request_ms);
             write_report(options.report, report);
             std::cout << report;
             return 1;
         }
         const std::string report = report_json("VERIFY_OK", "", statement_digest, context_rel, logits_rel, artifact_rel, &context, &artifact,
-                                               &artifact_wire, decode_crypto_ms, verify_crypto_ms);
+                                               &artifact_wire, decode_crypto_ms, verify_crypto_ms, verification_request_ms);
         write_report(options.report, report);
         std::cout << "VERIFY_OK\n";
         return 0;

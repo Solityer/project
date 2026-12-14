@@ -7,7 +7,6 @@ zkGAT 对图注意力网络（Graph Attention Network，GAT）的推理计算生
 ## 主要功能与整体流程
 
 - 支持 Cora、CiteSeer、PubMed、PPI 和 OGBN-Arxiv 数据集。
-- 支持 CUDA 加速计算。
 - Feature Folding 将多个特征坐标合并到一条证明路径中处理；Shared Neighborhood 在共享的证明路径中处理邻居归一化与聚合约束。
 - 生成推理证明、独立验证，并导出证明文件和运行清单。
 
@@ -15,87 +14,33 @@ zkGAT 对图注意力网络（Graph Attention Network，GAT）的推理计算生
 
 ## 环境要求与构建
 
-构建 CUDA 证明计算路径需要 Linux、NVIDIA GPU、兼容的 CUDA 工具包、C++20 编译器、CMake 3.24 或更高版本、GNU Make、Python 3、OpenSSL 开发文件，以及构建 MCL 组件所需的 LLVM 工具链。CUDA 构建使用固定版本的 ICICLE 子模块。
-
-在纯源码工作树首次构建前，获取固定版本的 MCL 和 ICICLE。CUDA 构建需要两者，CPU 构建只需要 MCL。
+研究一 CPU 构建使用 DGX Spark ARM64 Linux、C++20 编译器、CMake、Ninja、GNU Make、Git、Python 3、OpenSSL 开发文件以及 Clang。CMake 在构建目录中获取并构建固定版本的 MCL，优先使用本地 Git 对象，再从上游获取。
 
 ```bash
-bash scripts/fetch_mcl.sh
-git submodule update --init --checkout --force -- third_party/icicle
-cmake -S . -B build_cuda -DCMAKE_BUILD_TYPE=Release -DGATZK_ENABLE_CUDA_BACKEND=ON
-cmake --build build_cuda --parallel 2 --target gatzk_run gatzk_mechanism gatzk_srs_setup gatzk_registry_register
+cmake -S . -B build/research1-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DGATZK_ENABLE_CUDA_BACKEND=OFF
+cmake --build build/research1-cpu --parallel 4
 ```
 
-## 数据与模型准备
+主工程使用 [MCL](https://github.com/herumi/mcl/tree/d1a53d4e1b4ef184c48adb3194db037695f97ad8) 的 BLS12-381 字段、群和配对实现，以 [BSD 3-Clause](https://github.com/herumi/mcl/blob/d1a53d4e1b4ef184c48adb3194db037695f97ad8/COPYRIGHT) 授权发布。
 
-仓库包含五个数据集的原始数据和规范缓存。需要重新生成缓存时，在仓库根目录运行对应命令：
+## 原布局 CPU 对照
 
-数据准备脚本需要 NumPy；Planetoid 缓存准备还需要 SciPy。训练脚本使用 PyTorch，按本机 Python 和 CUDA 环境安装相应版本。
+原布局完整网络对照默认使用 Cora（数学技术笔记 §12.5.3）。实验使用已经登记的整数模型参数、完整图缓存、可信 SRS 和验证器登记文件。`configs/cora_secure.cfg` 记录输入路径及可信登记摘要。其他数据集可单独做预检。
 
 ```bash
-python3 scripts/prepare_planetoid.py --data-root data --dataset cora --cache-root data/cache
-python3 scripts/prepare_planetoid.py --data-root data --dataset citeseer --cache-root data/cache
-python3 scripts/prepare_planetoid.py --data-root data --dataset pubmed --cache-root data/cache
-python3 scripts/prepare_ppi.py --data-root data/ppi --output-root data/cache/ppi
-python3 scripts/prepare_ogbn_arxiv.py --project-root . --data-root data
+python3 scripts/run_original_layout.py
+python3 scripts/run_original_layout.py --dataset ppi
 ```
 
-每个数据集的配置文件指定模型参数包和 SRS 的位置。运行前，用 `scripts/train_planetoid_gat.py`、`scripts/train_ppi_gat.py` 和 `scripts/train_ogbn_arxiv_gat.py` 准备检查点，再用以下命令导出和验证参数包：
+预检检查图形状、组件边界、预处理身份和预置文件。运行时由原生程序认证 SRS 和登记材料。资产齐备后，按确定的重复次数运行原布局对照：
 
 ```bash
-for dataset in cora citeseer pubmed ppi ogbn_arxiv; do
-  bundle="artifacts/checkpoints/${dataset}_gat"
-  python3 scripts/export_torch_gat_bundle.py --checkpoint "$bundle/best_model.pt" --output-dir "$bundle" || exit
-  python3 scripts/check_checkpoint_bundle.py --bundle-dir "$bundle" --dataset "$dataset" || exit
-done
+python3 scripts/run_original_layout.py --run --repetitions 3
 ```
 
-以 Cora 为例，可以使用以下命令生成和验证 SRS：
+每次调用输出 `results/original_layout/<session>/status.json`。证明运行同时保存 `rep-<n>.log`、`rep-<n>.resource.txt` 和 `rep-<n>/single/` 下的 `proof.bin`、`run_manifest.json`、`verifier_report.json`。成功计数要求 CPU 序列化证明通过独立验证，完整整数 logits 与参考一致，安全预算通过。原生时间字段保留旧布局的计时口径。本入口仍需以 §12.8 计时边界验收后才能纳入正式性能比较。
 
-```bash
-mkdir -p artifacts/srs
-build_cuda/gatzk_srs_setup compile artifacts/srs/cora_protocol_compiler_artifact.txt 16777215 configs/srs_cora_max_envelope.cfg C=16 FH=4194304 N=4096 cat=128 d=16 edge=32768 in=2048
-build_cuda/gatzk_srs_setup ceremony artifacts/srs/cora_formal_srs artifacts/srs/cora_protocol_compiler_artifact.txt cora_formal_srs
-build_cuda/gatzk_srs_setup validate artifacts/srs/cora_formal_srs cora_formal_srs
-```
-
-使用准备好的 SRS、模型参数包和规范数据缓存生成验证器注册文件：
-
-```bash
-for dataset in cora citeseer pubmed ppi ogbn_arxiv; do
-  build_cuda/gatzk_registry_register --config "configs/${dataset}_secure.cfg" || exit
-done
-```
-
-模型参数包保存于 `artifacts/checkpoints/<dataset>_gat/`，SRS 保存于 `artifacts/srs/<dataset>_formal_srs/`，SRS 配置位于 `configs/srs_<dataset>_max_envelope.cfg`。正式入口按对应配置中的摘要核验输入。使用新仪式和训练产物开展后续实验时，需准备与本次输入对应的实验配置。
-
-## 运行方法
-
-准备好 Cora 数据缓存、模型参数包和 SRS，生成验证器注册文件并核对摘要后，在仓库根目录运行单个推理证明：
-
-```bash
-build_cuda/gatzk_run cora
-```
-
-程序显示 `status=VERIFY_OK` 表示该次证明通过验证。证明文件和运行清单保存在 `runs/cora_secure/<自动生成的tag>/single/` 下，文件名分别为 `proof.bin` 和 `run_manifest.json`。
-
-运行五个数据集的主流程，或只运行指定数据集：
-
-```bash
-bash scripts/run_paper_matrix.sh
-bash scripts/run_paper_matrix.sh ogbn_arxiv
-```
-
-运行 Feature Folding 和 Shared Neighborhood 的真实数据 CUDA 消融：
-
-```bash
-RUN_ID="$(date +%Y%m%dT%H%M%S)"
-python3 scripts/run_mechanism_ablation.py launch --device 0 --repetitions 1 \
-  --mechanism all --input-scope all \
-  --output-root "results/mechanism_ablation_final/all_47rep1_${RUN_ID}"
-```
-
-`--device` 指定 GPU 序号；`--repetitions` 指定每组配置的重复次数。
+当前 CPU 实验矩阵、数据与设置准备、对照验收和结果台账见 [研究一 CPU 实验入口](docs/research1_cpu.md)。旧 CUDA 机制实验仅作历史记录。 [历史机制实验](docs/mechanism_ablation.md)
 
 ## 项目结构与代码阅读
 

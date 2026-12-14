@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/verifier_context.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/verifier_context.hpp"
 
 namespace
 {

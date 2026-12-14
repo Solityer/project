@@ -1,4 +1,4 @@
-#include "gatzk/util/logging.hpp"
+#include "util/logging.hpp"
 
 #include <cstdlib>
 #include <filesystem>

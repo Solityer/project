@@ -1,4 +1,4 @@
-#include "gatzk/protocol/cuda_t_fh.hpp"
+#include "protocol/cuda_t_fh.hpp"
 
 #include <stdexcept>
 

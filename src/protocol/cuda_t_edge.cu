@@ -1,4 +1,4 @@
-#include "gatzk/protocol/cuda_t_edge.hpp"
+#include "protocol/cuda_t_edge.hpp"
 
 #include <cuda_runtime.h>
 
@@ -17,12 +17,12 @@
 #include <utility>
 #include <vector>
 
-#include "gatzk/algebra/cuda_ntt_device.hpp"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/util/effective_memory.hpp"
+#include "algebra/cuda_ntt_device.hpp"
+#include "algebra/polynomial.hpp"
+#include "util/effective_memory.hpp"
 
-#include "gatzk/algebra/cuda_field.cuh"
-#include "gatzk/algebra/vector_ops.hpp"
+#include "algebra/cuda_field.cuh"
+#include "algebra/vector_ops.hpp"
 
 namespace gatzk::protocol
 {

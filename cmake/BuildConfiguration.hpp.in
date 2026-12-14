@@ -1,0 +1,9 @@
+#pragma once
+
+namespace gatzk::build_configuration
+{
+    inline constexpr char compiler_id[] = "@CMAKE_CXX_COMPILER_ID@";
+    inline constexpr char compiler_version[] = "@CMAKE_CXX_COMPILER_VERSION@";
+    inline constexpr char build_type[] = "@CMAKE_BUILD_TYPE@";
+    inline constexpr char compile_flags[] = R"cmake(@GATZK_BUILD_FLAGS@)cmake";
+}

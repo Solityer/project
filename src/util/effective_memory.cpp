@@ -1,4 +1,4 @@
-#include "gatzk/util/effective_memory.hpp"
+#include "util/effective_memory.hpp"
 
 #include <algorithm>
 #include <charconv>

@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "gatzk/protocol/schema.hpp"
+#include "protocol/schema.hpp"
 
 namespace gatzk::protocol::internal
 {

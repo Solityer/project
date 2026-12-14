@@ -1,4 +1,4 @@
-#include "gatzk/mechanism/internal.hpp"
+#include "mechanism/internal.hpp"
 
 #include "codec.hpp"
 #include "real_input.hpp"
@@ -26,9 +26,9 @@
 #include <cuda_runtime_api.h>
 #endif
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/crypto/curve.hpp"
-#include "gatzk/util/route2.hpp"
+#include "algebra/vector_ops.hpp"
+#include "crypto/curve.hpp"
+#include "util/route2.hpp"
 
 namespace gatzk::mechanism
 {
@@ -246,6 +246,26 @@ namespace gatzk::mechanism
 
             if (s.mechanism == Mechanism::SharedNeighborhood)
             {
+                if (internal::uses_integer_numerator(s.variant))
+                {
+                    const bool shared = internal::uses_shared_neighborhood(s.variant);
+                    if (label == "sn/map/R_node" || label == "sn/map/R_edge")
+                        return ObservationRows{2, 1};
+                    if (starts_with(label, "sn/map/Q_"))
+                        return ObservationRows{2, 0};
+                    if (label == "sn/target_edge/shared")
+                        return ObservationRows{1, 0};
+                    if (starts_with(label, "sn/target_edge/"))
+                        return ObservationRows{3, shared ? 1U : 0U}; // Two map points plus a direct or derived PSQ terminal.
+                    if (label == "sn/U_edge" || label == "sn/B_star_edge")
+                        return ObservationRows{3, shared ? 1U : 0U};
+                    if (starts_with(label, "sn/P_node/") || starts_with(label, "sn/J_node/"))
+                        return ObservationRows{1, shared && starts_with(label, "sn/J_node/") ? 3U : 2U};
+                    if (label == "sn/P_star_node" || label == "sn/P_star_edge" || label == "sn/J_star_node")
+                        return ObservationRows{1, shared && label == "sn/J_star_node" ? 2U : 1U};
+                    if (label == "sn/Q_product" || label == internal::quotient_mask_label("sn/Q_product"))
+                        return ObservationRows{2, 0};
+                }
                 if (label == "sn/U_edge")
                     return ObservationRows{2, s.variant == Variant::Original ? 1U : 0U};
                 if (starts_with(label, "sn/V_edge/"))
@@ -311,6 +331,8 @@ namespace gatzk::mechanism
             std::uint64_t tuple_compression_numerator = 0;
             std::uint64_t logup_denominator_numerator = 0;
             std::uint64_t quotient_identity_numerator = 0;
+            std::uint64_t fixed_mapping_numerator = 0;
+            std::uint64_t mapping_residual_fold_numerator = 0;
             std::uint64_t terminal_crpc_numerator = 0;
             std::uint64_t opening_fold_numerator = 0;
             std::uint64_t width_fold_numerator = 0;
@@ -360,13 +382,15 @@ namespace gatzk::mechanism
             SecurityBudget b;
             std::vector<std::string> route_stems;
             std::vector<std::string> psq_channels;
+            const bool integer = s.mechanism == Mechanism::SharedNeighborhood && internal::uses_integer_numerator(s.variant);
+            const bool shared = s.mechanism == Mechanism::SharedNeighborhood && internal::uses_shared_neighborhood(s.variant);
             if (s.mechanism == Mechanism::SharedNeighborhood)
             {
-                const auto channels = s.variant == Variant::Original ? std::vector<std::string>{"shared"}
-                                                                      : std::vector<std::string>{"den", "agg"};
+                const auto channels = shared ? std::vector<std::string>{"shared"} : std::vector<std::string>{"den", "agg"};
                 for (const auto &channel : channels)
                 {
-                    route_stems.push_back("sn/route/" + channel);
+                    if (!integer)
+                        route_stems.push_back("sn/route/" + channel);
                     psq_channels.push_back(channel);
                 }
             }
@@ -401,6 +425,19 @@ namespace gatzk::mechanism
                     b.observation_lineage_inventory.push_back("ff/H_star_edge->ff/route/folded/Query:public-edge-src-plus-eta-feature;zeta-tuple-identity");
                 }
             }
+            else if (integer)
+            {
+                b.observation_lineage_inventory.push_back("sn/P_node/*->sn/P_star_node:postcommit-xi;public-source-map-at-zeta");
+                b.observation_lineage_inventory.push_back("sn/P_star_edge->sn/map/R_edge:public-source-map-at-zeta");
+                b.observation_lineage_inventory.push_back("sn/map/R_node,sn/map/R_edge->sn/map/endpoint:derived-linear-commitment;known-zero-at-one");
+                b.observation_lineage_inventory.push_back("sn/U_edge,sn/P_star_edge,sn/B_star_edge->sn/Q_product:masked-edge-product-identity");
+                b.observation_lineage_inventory.push_back(shared
+                    ? "sn/U_edge,sn/B_star_edge->sn/w_edge:postcommit-lambda;PSQ-step-and-step-next"
+                    : "sn/U_edge,sn/B_star_edge->sn/psq/den,sn/psq/agg:direct-weights;PSQ-step-and-step-next");
+                b.observation_lineage_inventory.push_back("sn/J_node/*->sn/J_star_node:postcommit-xi;weighted-segment-head-map-with-separate-denominator");
+                if (shared)
+                    b.observation_lineage_inventory.push_back("sn/target_edge/den,sn/target_edge/agg->sn/target_edge/shared:post-map-input-lambda;derived-PSQ-target");
+            }
             else if (s.variant == Variant::Original)
             {
                 b.observation_lineage_inventory.push_back("sn/U_edge->sn/w_edge:explicit-linear-commitment;PSQ-step-and-step-next");
@@ -427,14 +464,38 @@ namespace gatzk::mechanism
             {
                 const auto route = "sn/route/" + channel;
                 const auto psq = "sn/psq/" + channel;
-                b.observation_lineage_inventory.push_back("sn/target_edge/" + channel + "->" + route + "/Query:eta-tuple-mask;route-zeta");
+                if (!integer)
+                    b.observation_lineage_inventory.push_back("sn/target_edge/" + channel + "->" + route + "/Query:eta-tuple-mask;route-zeta");
                 b.observation_lineage_inventory.push_back("sn/target_edge/" + channel + "->" + psq + "/open/group_terminal:terminal-target-opening");
                 b.observation_lineage_inventory.push_back(psq + "/state->" + psq + "/open/step,/open/step_next,/open/group_terminal:three-distinct-opening-points");
             }
+            if (integer)
+                for (const auto *channel : {"den", "agg"})
+                    b.observation_lineage_inventory.push_back(std::string("sn/target_edge/") + channel + "->sn/map/R_edge:weighted-segment-head-map;zeta-and-previous-edge");
             if (s.mechanism == Mechanism::SharedNeighborhood || s.variant == Variant::Original)
                 b.challenge_inventory.push_back(s.mechanism == Mechanism::SharedNeighborhood ? "sn/width_fold_xi" : "ff/feature_fold_xi");
-            if (s.mechanism == Mechanism::SharedNeighborhood && s.variant == Variant::Original)
+            if (integer)
+                b.challenge_inventory.insert(b.challenge_inventory.end(), {"sn/map/r", "sn/map/chi"});
+            if (shared)
                 b.challenge_inventory.push_back("sn/shared_lambda");
+            if (integer)
+            {
+                b.identity_inventory.insert(b.identity_inventory.end(), {"sn/Q_product/identity", "sn/map/source",
+                    "sn/map/reverse_sum_node_step", "sn/map/reverse_sum_node_last", "sn/map/reverse_sum_edge_step",
+                    "sn/map/reverse_sum_edge_last", "sn/map/combined_zero_at_one", "sn/map/padding/sn/P_star_node",
+                    "sn/map/padding/sn/P_star_edge", "sn/map/padding/sn/U_edge", "sn/map/padding/sn/B_star_edge"});
+                b.challenge_inventory.insert(b.challenge_inventory.end(), {"sn/map/alpha", "sn/map/zeta",
+                    "mechanism_open_fold:v3:sn/map/zeta", "mechanism_open_fold:v3:sn/map/next_node",
+                    "mechanism_open_fold:v3:sn/map/next_edge", "mechanism_open_fold:v3:sn/map/previous_edge",
+                    "mechanism_open_fold:v3:sn/map/at_one"});
+                for (const auto *channel : {"den", "agg"})
+                {
+                    b.identity_inventory.push_back(std::string("sn/map/segment_start/") + channel);
+                    b.identity_inventory.push_back(std::string("sn/map/segment_interior/") + channel);
+                    b.identity_inventory.push_back(std::string("sn/map/padding/node/") + channel);
+                    b.identity_inventory.push_back(std::string("sn/map/padding/edge/") + channel);
+                }
+            }
             for (const auto &stem : route_stems)
             {
                 b.identity_inventory.push_back(stem + "/identity/inverse_node");
@@ -470,6 +531,18 @@ namespace gatzk::mechanism
                     b.challenge_inventory.push_back("mechanism_open_fold:v3:" + prefix + "/open/step_next");
                     b.challenge_inventory.push_back(prefix + "/terminal_point");
                     b.challenge_inventory.push_back("mechanism_open_fold:v3:" + prefix + "/open/group_terminal");
+                }
+            }
+            if (integer)
+            {
+                for (const auto &channel : psq_channels)
+                {
+                    const auto prefix = "sn/psq/" + channel;
+                    b.identity_inventory.push_back(prefix + "/identity/step_recurrence");
+                    b.identity_inventory.push_back(prefix + "/identity/group_terminal");
+                    b.challenge_inventory.insert(b.challenge_inventory.end(), {prefix + "/zeta",
+                        "mechanism_open_fold:v3:" + prefix + "/open/step", "mechanism_open_fold:v3:" + prefix + "/open/step_next",
+                        prefix + "/terminal_point", "mechanism_open_fold:v3:" + prefix + "/open/group_terminal"});
                 }
             }
             b.route_identity_count = route_stems.size() * 4;
@@ -559,6 +632,17 @@ namespace gatzk::mechanism
                 b.max_quotient_mask_observations = std::max<std::size_t>(b.max_quotient_mask_observations, 5);
             };
 
+            if (integer)
+            {
+                add_quotient_mask("sn/Q_product", "edge", e, e + 14, "sn/map/zeta",
+                                  {"sn/B_star_edge", "sn/U_edge", "sn/P_star_edge"}, {"sn/map/zeta"});
+                add_quotient_mask("sn/map/Q_node", "N", n, 2 * n + 5, "sn/map/zeta",
+                                  {"sn/map/R_node", "sn/P_star_node", "sn/Sum_node", "sn/J_star_node"}, {"sn/map/zeta", "sn/map/next_node"});
+                add_quotient_mask("sn/map/Q_edge", "edge", e, 2 * e + 5, "sn/map/zeta",
+                                  {"sn/map/R_edge", "sn/P_star_edge", "sn/target_edge/den", "sn/target_edge/agg", "sn/U_edge", "sn/B_star_edge"},
+                                  {"sn/map/zeta", "sn/map/next_edge", "sn/map/previous_edge"});
+            }
+
             for (std::size_t i = 0; i < route_stems.size(); ++i)
             {
                 const auto &stem = route_stems[i];
@@ -578,7 +662,7 @@ namespace gatzk::mechanism
                 const auto state = prefix + "/state";
                 const auto weight = channel == "shared" ? std::string("sn/w_edge")
                                     : channel == "den" ? std::string("sn/U_edge")
-                                                        : std::string("sn/V_star_edge");
+                                    : integer ? std::string("sn/B_star_edge") : std::string("sn/V_star_edge");
                 const auto target = "sn/target_edge/" + channel;
                 add_quotient_mask(prefix + "/Q_step", "edge", e, b.psq_step_degree,
                                   prefix + "/open/step", {state, weight}, {prefix + "/open/step", prefix + "/open/step_next"});
@@ -596,6 +680,17 @@ namespace gatzk::mechanism
             const auto psq_degree_sum = b.psq_step_identity_degree + b.psq_terminal_identity_degree;
             b.quotient_identity_numerator = static_cast<std::uint64_t>(b.route_rounds) * route_degree_sum +
                                             static_cast<std::uint64_t>(b.psq_channels) * psq_degree_sum;
+            if (integer)
+            {
+                const auto product_identity_degree = std::max(twice_global_degree, checked_degree_sum(b.global_srs_degree_bound, 2 * e));
+                const auto node_map_degree = checked_degree_sum(b.global_srs_degree_bound, 2 * n);
+                const auto edge_map_degree = checked_degree_sum(b.global_srs_degree_bound, 2 * e);
+                b.max_field_identity_degree = std::max({b.max_field_identity_degree, product_identity_degree, node_map_degree, edge_map_degree});
+                b.quotient_identity_numerator = checked_degree_sum(b.quotient_identity_numerator, product_identity_degree);
+                b.quotient_identity_numerator = checked_degree_sum(b.quotient_identity_numerator, checked_degree_sum(node_map_degree, edge_map_degree));
+                b.fixed_mapping_numerator = checked_degree_sum(static_cast<std::uint64_t>(s.edges - 1), 2);
+                b.mapping_residual_fold_numerator = 12;
+            }
             b.terminal_crpc_numerator = static_cast<std::uint64_t>(b.route_rounds) * b.global_srs_degree_bound;
 
             // Route zeta groups contain ten base commitments, two tuple targets,
@@ -603,11 +698,13 @@ namespace gatzk::mechanism
             // contain 4, 2, and 4 members (7 total fold degree per channel).
             b.opening_fold_numerator = static_cast<std::uint64_t>(b.route_rounds) * 15 +
                                        static_cast<std::uint64_t>(b.psq_channels) * 7;
+            if (integer)
+                b.opening_fold_numerator += 16;
             b.fiat_shamir_challenge_count = b.challenge_inventory.size();
             b.width_fold_numerator = s.mechanism == Mechanism::SharedNeighborhood || s.variant == Variant::Original
                                          ? static_cast<std::uint64_t>(s.width - 1)
                                          : 0;
-            b.shared_lambda_numerator = s.mechanism == Mechanism::SharedNeighborhood && s.variant == Variant::Original ? 1 : 0;
+            b.shared_lambda_numerator = shared ? 1 : 0;
             for (const auto &stem : route_stems)
             {
                 const auto groups = internal::route_opening_group_labels(stem);
@@ -620,6 +717,9 @@ namespace gatzk::mechanism
                 b.kzg_game_inventory.push_back(prefix + "/open/step_next");
                 b.kzg_game_inventory.push_back(prefix + "/open/group_terminal");
             }
+            if (integer)
+                b.kzg_game_inventory.insert(b.kzg_game_inventory.begin(),
+                    {"sn/map/zeta", "sn/map/next_node", "sn/map/next_edge", "sn/map/previous_edge", "sn/map/at_one"});
             b.kzg_point_group_games = b.kzg_game_inventory.size();
             // One 128-bit random-oracle assumption covers Fiat-Shamir; the native
             // Q_FS bound separately amplifies algebraic challenge-query events.
@@ -637,9 +737,10 @@ namespace gatzk::mechanism
                 }
             }
 
-            const std::array<std::uint64_t, 7> field_components{b.tuple_compression_numerator, b.logup_denominator_numerator,
+            const std::array<std::uint64_t, 9> field_components{b.tuple_compression_numerator, b.logup_denominator_numerator,
                                                                  b.quotient_identity_numerator, b.terminal_crpc_numerator,
-                                                                 b.opening_fold_numerator, b.width_fold_numerator, b.shared_lambda_numerator};
+                                                                 b.opening_fold_numerator, b.width_fold_numerator, b.shared_lambda_numerator,
+                                                                 b.fixed_mapping_numerator, b.mapping_residual_fold_numerator};
             std::uint64_t field_unamplified_numerator = 0;
             for (const auto component : field_components)
             {
@@ -728,6 +829,9 @@ namespace gatzk::mechanism
                       << b.max_group_observation_rows << "|max_quotient_mask_observations=" << b.max_quotient_mask_observations
                       << "|chosen_zero_domain_mask_rank=" << kMechanismMaskRank << "|quotient_mask_rank=" << kQuotientMaskRank
                       << "|required_srs_degree=" << b.required_srs_degree << "|max_qzk_degree=" << b.max_qzk_degree;
+            if (integer)
+                canonical << "|fixed_mapping_numerator=" << b.fixed_mapping_numerator
+                          << "|mapping_residual_fold_numerator=" << b.mapping_residual_fold_numerator;
             for (const auto &identity : b.identity_inventory)
                 canonical << "|identity=" << identity;
             for (const auto &challenge : b.challenge_inventory)
@@ -958,7 +1062,7 @@ namespace gatzk::mechanism
             statement.node_domain_size = key.manifest.domain_sizes.at("N");
             statement.edge_domain = "edge";
             statement.edge_domain_size = key.manifest.domain_sizes.at("edge");
-            statement.pair_input_commitment_sha256 = internal::real_mechanism_relation_digest(input, options.mechanism, options.width);
+            statement.pair_input_commitment_sha256 = internal::real_mechanism_relation_digest(input, options.mechanism, options.width, options.variant);
             statement.security_budget_ledger_sha256 = internal::compute_security_budget_ledger_sha256(statement);
             statement.mechanism_schema_id = internal::compute_mechanism_schema_id(statement);
             return statement;
@@ -972,6 +1076,16 @@ namespace gatzk::mechanism
                         s.parent_protocol_schema_id == key.manifest.protocol_schema_id &&
                         s.parent_srs_degree_bound == key.manifest.kzg_assumption_degree_bound,
                     "mechanism statement is not bound to the loaded authenticated SRS manifest");
+            const bool integer = internal::uses_integer_numerator(s.variant);
+            require(!integer || (s.mechanism == Mechanism::SharedNeighborhood && s.dataset_id != "synthetic" &&
+                                  (s.dataset_id != "ppi" || s.graphs == 295)),
+                    "integer numerator variants require the complete real Shared Neighborhood workload");
+            if (integer)
+            {
+                const auto *catalog = internal::registered_real_dataset_catalog(s.dataset_id);
+                require(catalog != nullptr && s.nodes == catalog->full_nodes && s.edges == catalog->full_edges,
+                        "integer numerator workload differs from the registered complete real graph size");
+            }
             const auto budget = build_security_budget(s);
             require(budget.meets_target, "mechanism security ledger does not meet its exact 120-bit bound");
             require(key.manifest.kzg_assumption_profile_id == "shifted_kzg_divisibility" &&
@@ -1446,6 +1560,12 @@ namespace gatzk::mechanism
             commitments.reserve(expected_labels.size());
             for (const auto &item : expected_labels)
             {
+                const auto known = context.objects.find(item);
+                if (known != context.objects.end())
+                {
+                    commitments.push_back(known->second);
+                    continue;
+                }
                 const auto &record = required_commitment(context.proof, item);
                 commitments.push_back(Commitment{.name = item, .point = record.point, .opening_polynomial = nullptr});
             }
@@ -1466,6 +1586,10 @@ namespace gatzk::mechanism
 
     RunReceipt run(const RunOptions &options)
     {
+        const bool integer = internal::uses_integer_numerator(options.variant);
+        if (integer && (options.mechanism != Mechanism::SharedNeighborhood || options.backend != Backend::Cpu ||
+                        options.real_input_path.empty() || options.real_input_metadata_path.empty()))
+            throw std::runtime_error("integer numerator variants require CPU Shared Neighborhood with a complete real input bundle and metadata");
         const auto secret = read_witness_seed(options.witness_seed_file);
         configure_backend(options.backend, options.device, false);
         std::optional<internal::RealMechanismInput> real_input;
@@ -1473,8 +1597,6 @@ namespace gatzk::mechanism
             throw std::runtime_error("real mechanism runs require both --real-input and --real-input-metadata");
         if (!options.real_input_path.empty())
         {
-            if (options.backend != Backend::Cuda)
-                throw std::runtime_error("real-graph mechanism proving is CUDA-only; CPU proving remains available for synthetic mechanism tests");
             const auto bundle_link = std::filesystem::symlink_status(options.real_input_path);
             const auto metadata_link = std::filesystem::symlink_status(options.real_input_metadata_path);
             if (std::filesystem::is_symlink(bundle_link) || !std::filesystem::is_regular_file(bundle_link) ||
@@ -1592,13 +1714,13 @@ namespace gatzk::mechanism
             cuda_warmup_time_ms = elapsed_ms(warmup_start, Clock::now());
         }
 
+        const auto proof_start = Clock::now();
         MechanismProof proof;
         initialize_proof_metadata(statement, proof);
         auto transcript = mechanism_transcript(statement, proof);
         const auto cuda_before = algebra::cuda_execution_stats_snapshot();
         const auto cuda_kernels_before = algebra::cuda_kernel_invocation_count();
         double commitment_time_ms = 0.0;
-        const auto proof_start = Clock::now();
         internal::ProofBuildContext context{statement, key, transcript, secret, proof, commitment_time_ms, {},
                                              real_input.has_value() ? &*real_input : nullptr};
         if (options.mechanism == Mechanism::FeatureFolding)
@@ -1630,6 +1752,9 @@ namespace gatzk::mechanism
         RunReceipt receipt;
         receipt.commitment_time_ms = commitment_time_ms;
         receipt.prove_time_ms = std::max(0.0, crypto_prove_ms - commitment_time_ms);
+        receipt.prover_total_ms = crypto_prove_ms;
+        if (integer)
+            receipt.operand_commitments_sha256 = internal::integer_operand_commitments_digest(statement, proof);
         receipt.proof_size_bytes = proof_bytes.size();
         receipt.proof_sha256 = internal::sha256_hex(std::string_view(reinterpret_cast<const char *>(proof_bytes.data()), proof_bytes.size()));
         receipt.statement_sha256 = statement_hash;
@@ -1714,6 +1839,14 @@ namespace gatzk::mechanism
             proof.security_budget_ledger_sha256 != statement.security_budget_ledger_sha256)
             throw std::runtime_error("mechanism proof metadata does not match statement or authenticated SRS");
         validate_proof_inventory(statement, proof);
+        if (internal::uses_integer_numerator(statement.variant))
+        {
+            if (!is_sha256_hex(options.expected_operand_commitments_sha256) ||
+                options.expected_operand_commitments_sha256 != internal::integer_operand_commitments_digest(statement, proof))
+                throw std::runtime_error("integer numerator proof operand commitments differ from the expected digest");
+        }
+        else if (!options.expected_operand_commitments_sha256.empty())
+            throw std::runtime_error("expected operand commitments digest requires an integer numerator statement");
         auto transcript = mechanism_transcript(statement, proof);
         internal::ProofVerifyContext context{statement, key, transcript, proof, {}};
         bool accepted = false;
@@ -1759,7 +1892,10 @@ namespace gatzk::mechanism
                       << "|parent_schema=" << s.parent_protocol_schema_id << "|parent_srs_degree_bound=" << s.parent_srs_degree_bound
                       << "|statement_codec=zkgat_mechanism_statement_v8|proof_codec=GZKMECH2-v2|fiat_shamir=Transcript-SHA256-reject-zero-v3"
                       << "|open_fold=ordered-label-point-commitments-claims-before-challenge-v3"
-                      << "|route=LogUp-inverse+accumulator+masked-quotient+Taylor-terminal-CRPC|security_ledger=numerical-union-bound-v5-global-SRS-degree-QFS"
+                      << (s.mechanism == Mechanism::SharedNeighborhood && uses_integer_numerator(s.variant)
+                          ? "|route=public-weighted-map+segment-recurrence+masked-reverse-sum+common-endpoint"
+                          : "|route=LogUp-inverse+accumulator+masked-quotient+Taylor-terminal-CRPC")
+                      << "|security_ledger=numerical-union-bound-v5-global-SRS-degree-QFS"
                       << "|quotient_mask=Qzk=Q+(X^D-1)RQ;commit-Qzk-and-RQ;verify-residual=Z*(Qzk-Z*RQ);independent-csprng-rank8"
                       << "|quotient_mask_privacy=rank8-source-dependency-and-aggregate-witness-certificate-v3-source-opening-groups;crs-bound=D+8-over-p-minus-one-minus-max-domain"
                       << "|observation_lineage=field-points-plus-source-commitment-plus-verified-derived-point-transform-v3;quotient-pair-field2-group3-source-opening-groups"
@@ -1772,6 +1908,9 @@ namespace gatzk::mechanism
                 canonical << "|edge=" << edge.graph << ',' << edge.src << ',' << edge.dst;
             if (s.mechanism == Mechanism::FeatureFolding)
                 canonical << "|relation=(id,feature)|fold=postcommit-xi|control=per-coordinate-route";
+            else if (uses_integer_numerator(s.variant))
+                canonical << "|relation=committed-P-U-D-J|source=public-coordinate-map|target=authenticated-segment-broadcast|product=B-U*folded-source"
+                          << "|fold=postcommit-P-U-D-J-xi|integer_shared=postcommit-folds-product-lambda|integer_separate=dual-PSQ";
             else
                 canonical << "|relation=(graph,dst,weighted-sum)|fold=postcommit-xi|original=shared-lambda|control=dual-PSQ";
             return sha256_hex(canonical.str());
@@ -1824,6 +1963,8 @@ namespace gatzk::mechanism
                 << ",\"terminal_crpc_numerator\":" << b.terminal_crpc_numerator
                 << ",\"opening_fold_numerator\":" << b.opening_fold_numerator << ",\"width_fold_numerator\":" << b.width_fold_numerator
                 << ",\"shared_lambda_numerator\":" << b.shared_lambda_numerator
+                << ",\"fixed_mapping_numerator\":" << b.fixed_mapping_numerator
+                << ",\"mapping_residual_fold_numerator\":" << b.mapping_residual_fold_numerator
                 << ",\"unamplified_numerator\":\"" << b.field_unamplified_numerator
                 << "\",\"field_numerator\":\"" << b.field_error_numerator << "\"}"
                 << ",\"crs_error_bound\":{\"numerator\":\"" << b.quotient_crs_numerator << "\",\"actual_denominator\":\""

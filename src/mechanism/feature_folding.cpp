@@ -1,4 +1,4 @@
-#include "gatzk/mechanism/internal.hpp"
+#include "mechanism/internal.hpp"
 
 #include <algorithm>
 #include <cstddef>

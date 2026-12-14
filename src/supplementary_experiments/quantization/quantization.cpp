@@ -1,10 +1,10 @@
 #include "quantization.hpp"
 
-#include "gatzk/algebra/field.hpp"
-#include "gatzk/model/gat.hpp"
-#include "gatzk/protocol/prover.hpp"
-#include "gatzk/protocol/trace.hpp"
-#include "gatzk/util/config.hpp"
+#include "algebra/field.hpp"
+#include "model/gat.hpp"
+#include "protocol/prover.hpp"
+#include "protocol/trace.hpp"
+#include "util/config.hpp"
 
 #include <openssl/evp.h>
 

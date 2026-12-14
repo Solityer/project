@@ -1,4 +1,5 @@
-#include "gatzk/crypto/curve.hpp"
+#include "util/cpu_threads.hpp"
+#include "crypto/curve.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,11 +16,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/crypto/cuda_msm.hpp"
-#include "gatzk/util/route2.hpp"
+#include "algebra/vector_ops.hpp"
+#include "crypto/cuda_msm.hpp"
+#include "util/route2.hpp"
 #define GLV2 GATZK_UNUSED_GLV2
-#include "../../third_party/mcl/src/glv.hpp"
+#include <glv.hpp>
 #undef GLV2
 
 namespace gatzk::crypto
@@ -177,14 +178,14 @@ namespace gatzk::crypto
 
         MsmWorkerPool &msm_worker_pool()
         {
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             static MsmWorkerPool pool(cpu_count > 1 ? cpu_count - 1 : 0);
             return pool;
         }
 
         MsmWorkerPool &msm_batch_worker_pool()
         {
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             static MsmWorkerPool pool(cpu_count > 1 ? cpu_count - 1 : 0);
             return pool;
         }
@@ -601,7 +602,7 @@ namespace gatzk::crypto
             return false;
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         auto worker_count = msm_worker_count(nonzero_count, cpu_count);
         if (options != nullptr && options->max_worker_count != 0)
         {
@@ -1152,7 +1153,7 @@ namespace gatzk::crypto
             return true;
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         auto worker_count = msm_worker_count(grouped_scalars.size(), cpu_count);
         if (options != nullptr && options->max_worker_count != 0)
         {
@@ -1381,7 +1382,7 @@ namespace gatzk::crypto
                 {
                     return out;
                 }
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
                 auto worker_count = msm_worker_count(nonzero_count, cpu_count);
                 if (options != nullptr && options->max_worker_count != 0)
                 {
@@ -1430,7 +1431,7 @@ namespace gatzk::crypto
                     return out;
                 }
 
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
                 auto worker_count = msm_worker_count(compact_scalars.size(), cpu_count);
                 if (options != nullptr && options->max_worker_count != 0)
                 {
@@ -1457,7 +1458,7 @@ namespace gatzk::crypto
             return out;
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         auto worker_count = msm_worker_count(count, cpu_count);
         if (options != nullptr && options->max_worker_count != 0)
         {
@@ -1499,7 +1500,7 @@ namespace gatzk::crypto
             return;
         }
 
-        const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto hardware_workers = gatzk::util::available_cpu_threads();
 
         if (!util::route2_options().cuda_field_hotspots || worker_count <= 1 || hardware_workers <= 1 || current_cuda_msm_batch_window() != nullptr)
         {
@@ -1575,7 +1576,7 @@ namespace gatzk::crypto
             native_scalars.push_back(scalar.native());
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         const bool run_parallel = cpu_count > 1 && miss_scalars.size() >= 256;
         if (run_parallel)
         {

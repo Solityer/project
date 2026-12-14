@@ -1,8 +1,8 @@
 #include "protocol/exp3.hpp"
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/crypto/kzg.hpp"
-#include "gatzk/protocol/psq.hpp"
+#include "algebra/vector_ops.hpp"
+#include "crypto/kzg.hpp"
+#include "protocol/psq.hpp"
 
 #include <algorithm>
 #include <cstddef>

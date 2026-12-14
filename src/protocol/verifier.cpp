@@ -1,4 +1,5 @@
-#include "gatzk/protocol/verifier.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/verifier.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -15,16 +16,17 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "gatzk/algebra/domain_evaluation.hpp"
-#include "gatzk/algebra/eval_backend.hpp"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/data/loader.hpp"
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/opening_registry.hpp"
-#include "gatzk/protocol/quotients.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/util/route2.hpp"
-#include "gatzk/protocol/verifier_context.hpp"
+#include "algebra/domain_evaluation.hpp"
+#include "algebra/eval_backend.hpp"
+#include "algebra/polynomial.hpp"
+#include "data/loader.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/opening_registry.hpp"
+#include "protocol/proof_codec.hpp"
+#include "protocol/quotients.hpp"
+#include "protocol/schema.hpp"
+#include "util/route2.hpp"
+#include "protocol/verifier_context.hpp"
 #include "protocol/internal/verifier_public_polynomial.hpp"
 
 namespace gatzk::protocol
@@ -191,7 +193,7 @@ namespace gatzk::protocol
 
             FieldElement sum = FieldElement::zero();
 
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
 
             if (valid_count >= (1ULL << 20) && cpu_count > 1)
             {
@@ -893,7 +895,7 @@ namespace gatzk::protocol
                     value.clear();
                 }
 
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
                 const bool run_parallel = dataset_valid >= (1ULL << 18) && dataset_rows >= 64 && cpu_count > 1;
 
                 auto accumulate_rows = [&](std::size_t begin_row, std::size_t end_row)
@@ -1245,7 +1247,7 @@ namespace gatzk::protocol
         {
             if (count == 0)
                 return true;
-            const auto hardware = std::max(1U, std::thread::hardware_concurrency());
+            const auto hardware = gatzk::util::available_cpu_threads();
             const auto workers = count < 8 ? std::size_t{1} : std::min<std::size_t>({count, hardware, 16});
             if (workers == 1)
             {
@@ -2090,7 +2092,9 @@ namespace gatzk::protocol
         if (proof.public_metadata.protocol_name != "zkgat" || proof.public_metadata.proof_task != "node_classification_full_gat" ||
             proof.public_metadata.srs_type != "trusted_srs" || proof.public_metadata.privacy_policy != "model_and_trace_hidden" ||
             proof.public_metadata.input_privacy != "public_graph_public_features" || proof.public_metadata.output_mode != "public_logits" ||
-            proof.public_metadata.opening_mode != "point_grouped_batch_opening" || proof.public_metadata.binding_mode != "zk_subproof_for_crpc")
+            proof.public_metadata.opening_mode != "point_grouped_batch_opening" ||
+            (proof.public_metadata.binding_mode != "zk_subproof_for_crpc" &&
+             !util::uses_integer_numerator_layout(proof.public_metadata.binding_mode)))
         {
             return false;
         }
@@ -2698,7 +2702,7 @@ namespace gatzk::protocol
 
                 const auto phase_start = Clock::now();
 
-                const auto hardware_workers = std::max<unsigned>(1, std::thread::hardware_concurrency());
+                const auto hardware_workers = gatzk::util::available_cpu_threads();
 
                 const auto worker_count = std::min<std::size_t>(indices.size(), std::min<std::size_t>(16, hardware_workers));
 
@@ -2998,6 +3002,18 @@ namespace gatzk::protocol
         {
             return false;
         }
+    }
+
+    bool verify_serialized_proof(const VerifierContext &context, const std::vector<std::uint8_t> &bytes, Proof &parsed, RunMetrics *metrics)
+    {
+        const auto start = Clock::now();
+        parsed = parse_proof(context, bytes);
+        if (metrics != nullptr)
+            metrics->proof_parse_ms = elapsed_ms(start, Clock::now());
+        const bool accepted = verify(context, parsed, metrics);
+        if (metrics != nullptr)
+            metrics->verify_time_ms = elapsed_ms(start, Clock::now());
+        return accepted;
     }
 
 }

@@ -1,4 +1,5 @@
-#include "gatzk/algebra/field_io.hpp"
+#include "util/cpu_threads.hpp"
+#include "algebra/field_io.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,7 +33,7 @@ namespace gatzk::algebra
                 return;
             }
 
-            const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             const auto requested_workers = std::max<std::size_t>(1, (count + kMinFieldsPerWorker - 1) / kMinFieldsPerWorker);
 

@@ -1,4 +1,5 @@
-#include "gatzk/protocol/trace.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/trace.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,6 +9,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <exception>
@@ -31,23 +33,24 @@
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 
-#include "gatzk/algebra/field_io.hpp"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/crypto/kzg.hpp"
-#include "gatzk/crypto/transcript.hpp"
-#include "gatzk/data/loader.hpp"
-#include "gatzk/model/gat.hpp"
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/lookup.hpp"
-#include "gatzk/protocol/psq.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/zkmap.hpp"
-#include "gatzk/util/route2.hpp"
-#include "gatzk/util/effective_memory.hpp"
-#include "gatzk/util/spill_arena_accounting.hpp"
-#include "gatzk/util/storage_reservation.hpp"
-#include "gatzk/util/trace_spill.hpp"
+#include "algebra/field_io.hpp"
+#include "algebra/polynomial.hpp"
+#include "algebra/vector_ops.hpp"
+#include "crypto/kzg.hpp"
+#include "crypto/transcript.hpp"
+#include "data/loader.hpp"
+#include "model/gat.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/crpc.hpp"
+#include "protocol/lookup.hpp"
+#include "protocol/psq.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/zkmap.hpp"
+#include "util/route2.hpp"
+#include "util/effective_memory.hpp"
+#include "util/spill_arena_accounting.hpp"
+#include "util/storage_reservation.hpp"
+#include "util/trace_spill.hpp"
 
 namespace gatzk::protocol
 {
@@ -423,7 +426,7 @@ namespace gatzk::protocol
             constexpr std::size_t kMinimumRowsPerWorker = 512;
             constexpr std::size_t kMaximumWorkers = 16;
 
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             const auto per_item_work = std::clamp(estimated_work_per_item, std::size_t{1}, kBaselineRowsPerWorker);
             const auto rows_by_cost = (kBaselineRowsPerWorker + per_item_work - 1) / per_item_work;
             const auto minimum_rows = std::max({min_parallel_items, kMinimumRowsPerWorker, rows_by_cost});
@@ -572,7 +575,7 @@ namespace gatzk::protocol
                 value.clear();
             }
 
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             if (row_count >= 256 && column_count >= 4 && cpu_count > 1)
             {
                 const auto task_count = std::min<std::size_t>(cpu_count, row_count);
@@ -1269,7 +1272,7 @@ namespace gatzk::protocol
                 return 1;
             }
 
-            const auto hardware_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             if (hardware_workers <= 1)
             {
@@ -1466,7 +1469,7 @@ namespace gatzk::protocol
             const auto &route2 = util::route2_options();
             const auto row_count = matrix.size();
             const auto column_count = matrix.front().size();
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             std::vector<FieldElement> row_evaluations(row_count, FieldElement::zero());
 
             if (route2.compact_trace_layout && row_count >= 8 && cpu_count > 1)
@@ -3520,8 +3523,6 @@ namespace gatzk::protocol
             std::vector<Matrix> hidden_layer_concat_quantized;
             std::vector<std::vector<HiddenQuantizedWitness>> hidden_head_quantized;
             std::vector<OutputQuantizedWitness> output_head_quantized;
-            Matrix reference_quantized_logits;
-            model::FloatMatrix reference_logits_fp32;
             Matrix output_y_lin_average;
             Matrix output_y_average;
             mutable std::vector<std::int64_t> output_average_numerators;
@@ -3635,8 +3636,6 @@ namespace gatzk::protocol
                     add_storage_bytes(&total, vector_storage_bytes(head.aggregate_numerators_scaled));
                     add_storage_bytes(&total, vector_storage_bytes(head.aggregate_denominators));
                 }
-                add_storage_bytes(&total, matrix_storage_bytes(reference_quantized_logits));
-                add_storage_bytes(&total, matrix_storage_bytes(reference_logits_fp32));
                 add_storage_bytes(&total, matrix_storage_bytes(output_y_lin_average));
                 add_storage_bytes(&total, matrix_storage_bytes(output_y_average));
                 add_storage_bytes(&total, vector_storage_bytes(output_average_numerators));
@@ -4137,8 +4136,7 @@ namespace gatzk::protocol
         }
 
         Matrix independent_quantized_reference_forward(const ProtocolContext &context, const std::vector<std::size_t> &edge_src_indices,
-                                                       const std::vector<std::size_t> &edge_dst_indices,
-                                                       const std::vector<std::pair<std::size_t, std::size_t>> &destination_groups)
+                                                       const std::vector<std::size_t> &edge_dst_indices)
         {
             const auto &scales = context.config.quantization;
             const auto node_count = context.local.features_fp.size();
@@ -4173,6 +4171,19 @@ namespace gatzk::protocol
                     throw std::runtime_error("independent reference input escaped registered table: " + std::string(label));
                 }
                 return it->second;
+            };
+            const auto aggregate = [&](const auto &weights, const RawMatrix &projections)
+            {
+                const auto width = projections.front().size();
+                std::vector<std::vector<__int128>> sums(node_count, std::vector<__int128>(width));
+                for (std::size_t edge = 0; edge < weights.size(); ++edge)
+                {
+                    auto &destination = sums.at(edge_dst_indices.at(edge));
+                    const auto &source = projections.at(edge_src_indices.at(edge));
+                    for (std::size_t column = 0; column < width; ++column)
+                        destination[column] += static_cast<__int128>(weights[edge]) * source.at(column);
+                }
+                return sums;
             };
 
             RawMatrix layer_input = quantize_matrix_raw_at_scale(context.local.features_fp, scales.s_input);
@@ -4228,8 +4239,7 @@ namespace gatzk::protocol
                         }
                         sums[dst] = checked_raw_value(static_cast<__int128>(sums[dst]) + weights[edge], "independent hidden denominator");
                     }
-                    const auto aggregate_numerators = weighted_edge_aggregate_raw_by_destination(
-                        weights, h_prime, edge_src_indices, edge_dst_indices, destination_groups, node_count, "independent hidden aggregate");
+                    const auto aggregate_numerators = aggregate(weights, h_prime);
                     const auto aggregate_pre_scale = scales.s_agg_pre.at(layer_index);
                     const auto h_prime_scale = scales.s_h_prime.at(layer_index).at(head_index);
                     const auto aggregate_output_scale = scales.s_agg.at(layer_index);
@@ -4239,8 +4249,8 @@ namespace gatzk::protocol
                     {
                         for (std::size_t column = 0; column < width; ++column)
                         {
-                            const auto flat = node * width + column;
-                            const auto numerator = checked_raw_value(static_cast<__int128>(aggregate_numerators.at(flat)) * aggregate_pre_scale,
+                            const auto sum = checked_raw_value(aggregate_numerators.at(node).at(column), "independent hidden aggregate");
+                            const auto numerator = checked_raw_value(static_cast<__int128>(sum) * aggregate_pre_scale,
                                                                      "independent hidden aggregate numerator");
                             const auto denominator =
                                 checked_raw_value(static_cast<__int128>(sums.at(node)) * h_prime_scale, "independent hidden aggregate denominator");
@@ -4303,8 +4313,7 @@ namespace gatzk::protocol
                     }
                     sums[dst] = checked_raw_value(static_cast<__int128>(sums[dst]) + weights[edge], "independent output denominator");
                 }
-                const auto aggregate_numerators = weighted_edge_aggregate_raw_by_destination(weights, y_prime, edge_src_indices, edge_dst_indices,
-                                                                                             destination_groups, node_count, "independent output aggregate");
+                const auto aggregate_numerators = aggregate(weights, y_prime);
                 const auto width = y_prime.empty() ? 0 : y_prime.front().size();
                 const auto output_pre_scale = scales.s_out_pre;
                 const auto y_prime_scale = scales.s_y_prime.at(head_index);
@@ -4315,8 +4324,8 @@ namespace gatzk::protocol
                 {
                     for (std::size_t column = 0; column < width; ++column)
                     {
-                        const auto flat = node * width + column;
-                        const auto numerator = checked_raw_value(static_cast<__int128>(aggregate_numerators.at(flat)) * output_pre_scale,
+                        const auto sum = checked_raw_value(aggregate_numerators.at(node).at(column), "independent output aggregate");
+                        const auto numerator = checked_raw_value(static_cast<__int128>(sum) * output_pre_scale,
                                                                  "independent output aggregate numerator");
                         const auto denominator =
                             checked_raw_value(static_cast<__int128>(sums.at(node)) * y_prime_scale, "independent output aggregate denominator");
@@ -4350,11 +4359,11 @@ namespace gatzk::protocol
             return averaged;
         }
 
-        std::shared_ptr<const CachedForwardArtifacts> cached_forward_artifacts(const ProtocolContext &context, const std::vector<Edge> &edges,
+        std::shared_ptr<const CachedForwardArtifacts> cached_forward_artifacts(const ProtocolContext &context,
                                                                                const std::vector<std::size_t> &edge_src_indices,
                                                                                const std::vector<std::size_t> &edge_dst_indices,
                                                                                const std::vector<std::pair<std::size_t, std::size_t>> &destination_groups,
-                                                                               std::size_t edge_domain_size, RunMetrics *metrics)
+                                                                               std::size_t edge_domain_size)
         {
             auto artifacts = std::make_shared<CachedForwardArtifacts>();
             artifacts->hidden_layer_inputs_quantized.reserve(context.model.hidden_layers.size());
@@ -4463,13 +4472,6 @@ namespace gatzk::protocol
                 artifacts->report_live_bytes("output-average-built");
             }
             std::vector<RawMatrix>().swap(hidden_layer_concat_raw);
-            {
-                timing::ScopedReferenceAudit reference_scope(metrics);
-                auto reference_forward = model::forward_note_style(context.local.features_fp, edges, context.model, nullptr);
-                artifacts->reference_logits_fp32 = std::move(reference_forward.Y);
-                artifacts->reference_quantized_logits =
-                    independent_quantized_reference_forward(context, edge_src_indices, edge_dst_indices, destination_groups);
-            }
             artifacts->report_live_bytes("forward-built");
             return artifacts;
         }
@@ -5768,7 +5770,31 @@ namespace gatzk::protocol
             {
                 throw std::runtime_error("formal multi-head proof shape is invalid: " + shape_reason);
             }
+            const auto reference_started = Clock::now();
+            const auto [reference_quantized_logits, reference_logits_fp32] = [&]
+            {
+                const auto &edges = context.local.edges;
+                std::vector<std::size_t> sources(edges.size()), destinations(edges.size());
+                for (std::size_t edge = 0; edge < edges.size(); ++edge)
+                {
+                    sources[edge] = edges[edge].src;
+                    destinations[edge] = edges[edge].dst;
+                }
+                auto integer_reference = independent_quantized_reference_forward(context, sources, destinations);
+                auto floating_reference = model::forward_note_style(context.local.features_fp, edges, context.model, nullptr);
+                return std::pair{std::move(integer_reference), std::move(floating_reference.Y)};
+            }();
+            if (metrics != nullptr)
+            {
+                metrics->reference_audit_wall_start = reference_started;
+                metrics->prover_reference_audit_ms = elapsed_ms(reference_started, Clock::now());
+            }
+
+            // Integer computation and proof-only field witness construction share the legacy forward traversal.
+            timing::start_prove_timer(metrics);
             const auto trace_start = Clock::now();
+            const ScopedTraceWeightCache weight_cache_scope;
+            algebra::release_taylor_shift_cache();
             const auto initial_forward_ms = metrics != nullptr ? metrics->forward_ms : 0.0;
             const auto initial_commit_dynamic_ms = metrics != nullptr ? metrics->commit_dynamic_ms : 0.0;
             TraceArtifacts trace;
@@ -5877,17 +5903,12 @@ namespace gatzk::protocol
             const auto &edge_groups_by_dst = static_artifacts.edge_groups_by_dst;
             add_metric(metrics != nullptr ? &metrics->shared_helper_build_ms : nullptr, stage_start);
 
-            const auto audit_before = metrics != nullptr ? metrics->prover_reference_audit_ms : 0.0;
             const auto forward_start = Clock::now();
             const auto forward_artifacts =
-                cached_forward_artifacts(context, edges, edge_src_indices, edge_dst_indices, edge_groups_by_dst, domains.edge->size, metrics);
+                cached_forward_artifacts(context, edge_src_indices, edge_dst_indices, edge_groups_by_dst, domains.edge->size);
             if (metrics != nullptr)
             {
-                const auto forward_wall_ms = elapsed_ms(forward_start, Clock::now());
-                const auto reference_audit_ms = metrics->prover_reference_audit_ms - audit_before;
-                if (reference_audit_ms < 0.0 || reference_audit_ms > forward_wall_ms)
-                    throw std::runtime_error("forward/reference timing interval is inconsistent");
-                metrics->forward_ms += forward_wall_ms - reference_audit_ms;
+                metrics->forward_ms += elapsed_ms(forward_start, Clock::now());
                 metrics->feature_projection_ms += forward_artifacts->profile.hidden_projection_ms + forward_artifacts->profile.output_projection_ms;
                 metrics->hidden_forward_projection_ms += forward_artifacts->profile.hidden_projection_ms;
                 metrics->hidden_forward_attention_ms += forward_artifacts->profile.hidden_attention_ms;
@@ -5897,8 +5918,7 @@ namespace gatzk::protocol
                 metrics->output_forward_attention_ms += forward_artifacts->profile.output_attention_ms;
                 metrics->output_forward_activation_ms += forward_artifacts->profile.output_activation_ms;
             }
-            record_public_output_hashes(trace, forward_artifacts->output_y_average, forward_artifacts->reference_quantized_logits,
-                                        forward_artifacts->reference_logits_fp32);
+            record_public_output_hashes(trace, forward_artifacts->output_y_average, reference_quantized_logits, reference_logits_fp32);
             trace.public_metadata = canonical_public_metadata(context);
             trace.public_metadata.proof_nonce = fresh_proof_nonce();
             trace.public_metadata.public_output = canonical_public_output_descriptor(trace.public_logits, n_nodes, n_classes);
@@ -6502,6 +6522,51 @@ namespace gatzk::protocol
                     });
                 }
             };
+
+            const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
+            std::deque<Matrix> canonical_integer_numerators;
+            if (integer_numerator)
+            {
+                const auto commit_numerator = [&](BindingSubproof &binding, const std::string &name,
+                                                  std::span<const std::int64_t> scaled, std::uint64_t scale, std::size_t width)
+                {
+                    const auto matrix = std::find_if(binding.relation_meta.canonical_matrices.begin(), binding.relation_meta.canonical_matrices.end(),
+                                                     [&](const CanonicalMatrixRelationMeta &entry) { return entry.matrix_object == name; });
+                    if (matrix == binding.relation_meta.canonical_matrices.end() || width == 0 ||
+                        scaled.size() % width != 0 || scaled.size() / width != n_nodes || scale == 0 ||
+                        scale > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+                        throw std::runtime_error("integer numerator witness does not match the canonical node-column layout: " + name);
+                    const auto scale_signed = static_cast<std::int64_t>(scale);
+                    auto &values = canonical_integer_numerators.emplace_back(n_nodes, std::vector<FieldElement>(width));
+                    parallel_for_ranges(n_nodes, 256, [&](std::size_t begin, std::size_t end)
+                    {
+                        for (std::size_t row = begin; row < end; ++row)
+                            for (std::size_t lane = 0; lane < width; ++lane)
+                            {
+                                const auto element = scaled[row * width + lane];
+                                if (element % scale_signed != 0)
+                                    throw std::runtime_error("integer numerator scale does not divide the exact forward witness: " + name);
+                                values[row][lane] = FieldElement::from_signed(element / scale_signed);
+                            }
+                    });
+                    commit_canonical_matrix(*matrix, values);
+                };
+                const auto &scales = context.config.quantization;
+                for (std::size_t layer = 0; layer < context.model.hidden_layers.size(); ++layer)
+                    for (std::size_t head = 0; head < context.model.hidden_layers[layer].heads.size(); ++head)
+                    {
+                        auto &binding = require_binding_subproof("bind:hidden:" + std::to_string(layer + 1) + ":" + std::to_string(head));
+                        const auto &witness = forward_artifacts->hidden_head_quantized.at(layer).at(head);
+                        commit_numerator(binding, hidden_head_prefix(layer, head) + "_J", witness.aggregate_numerators_scaled,
+                                         scales.s_agg_pre.at(layer), context.model.hidden_layers[layer].shape.head_dim);
+                    }
+                for (std::size_t head = 0; head < context.model.output_layer.heads.size(); ++head)
+                {
+                    auto &binding = require_binding_subproof("bind:output:" + std::to_string(head));
+                    const auto &witness = forward_artifacts->output_head_quantized.at(head);
+                    commit_numerator(binding, output_head_prefix(head) + "_J", witness.aggregate_numerators_scaled, scales.s_out_pre, n_classes);
+                }
+            }
 
             auto commit_hidden_head = [&](std::size_t layer_index, std::size_t local_head_index)
             {
@@ -9269,7 +9334,7 @@ namespace gatzk::protocol
 
             trace.external_evaluations["mu_out"] = average_y_evaluation;
 
-            record_public_output_hashes(trace, y_average, forward_artifacts->reference_quantized_logits, forward_artifacts->reference_logits_fp32);
+            record_public_output_hashes(trace, y_average, reference_quantized_logits, reference_logits_fp32);
 
             if (metrics != nullptr)
             {
@@ -9289,6 +9354,42 @@ namespace gatzk::protocol
             }
             return trace;
         }
+    }
+
+    IntegerForwardCheck check_integer_forward(const ProtocolContext &context, std::size_t edge_domain_size)
+    {
+        const auto &local = context.local;
+        if (local.num_nodes == 0 || local.num_nodes != context.dataset.num_nodes || local.edges.empty())
+            throw std::runtime_error("integer forward check requires a nonempty complete graph");
+        std::vector<std::size_t> sources, destinations;
+        sources.reserve(local.edges.size());
+        destinations.reserve(local.edges.size());
+        for (const auto &edge : local.edges)
+        {
+            sources.push_back(edge.src);
+            destinations.push_back(edge.dst);
+        }
+        const auto groups = dst_edge_groups(local.edges);
+        const auto reference_start = Clock::now();
+        const auto expected = independent_quantized_reference_forward(context, sources, destinations);
+        const auto witness_start = Clock::now();
+        const auto witness = cached_forward_artifacts(context, sources, destinations, groups, edge_domain_size);
+        const auto witness_end = Clock::now();
+        const auto &actual = witness->output_y_average;
+        if (actual.size() != local.num_nodes || expected.size() != local.num_nodes)
+            throw std::runtime_error("integer forward and reference row count differs from the complete output shape");
+        if (!quantized_reference_matches_secure(actual, expected))
+            throw std::runtime_error("integer forward logits differ from independent reference");
+        auto logits = algebra::flatten_matrix_coefficients(actual);
+        if (logits.size() != local.num_nodes * local.num_classes)
+            throw std::runtime_error("integer forward logits count differs from the declared complete output shape");
+        return {.nodes = local.num_nodes,
+                .edges = local.edges.size(),
+                .components = local.graph_count,
+                .classes = local.num_classes,
+                .logits = std::move(logits),
+                .reference_ms = elapsed_ms(reference_start, witness_start),
+                .witness_forward_ms = elapsed_ms(witness_start, witness_end)};
     }
 
     Layer0Head0MechanismWitness extract_layer0_head0_mechanism_witness(const ProtocolContext &context)
@@ -9649,8 +9750,6 @@ namespace gatzk::protocol
         if (context.verifier_shape_only)
             throw std::runtime_error("trace builder rejects verifier shape-only execution context");
         data::validate_input_feature_views(context.dataset, context.local, context.config.quantization.s_input, context.config.input_preprocess_id);
-        const ScopedTraceWeightCache weight_cache_scope;
-        algebra::release_taylor_shift_cache();
         try
         {
             auto trace = build_multihead_trace(context, metrics);

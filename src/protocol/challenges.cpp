@@ -1,4 +1,4 @@
-#include "gatzk/protocol/challenges.hpp"
+#include "protocol/challenges.hpp"
 
 #include <cstdint>
 #include <array>
@@ -13,8 +13,8 @@
 #include <openssl/sha.h>
 #include <openssl/rand.h>
 
-#include "gatzk/crypto/transcript.hpp"
-#include "gatzk/protocol/schema.hpp"
+#include "crypto/transcript.hpp"
+#include "protocol/schema.hpp"
 
 namespace gatzk::protocol
 {

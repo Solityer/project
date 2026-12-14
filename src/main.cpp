@@ -4,8 +4,10 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <iomanip>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -18,23 +20,81 @@
 #include <sys/file.h>
 #include <unistd.h>
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/algebra/cuda_weighted_session.hpp"
-#include "gatzk/crypto/curve.hpp"
-#include "gatzk/crypto/cuda_msm.hpp"
-#include "gatzk/protocol/trace.hpp"
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/prover.hpp"
-#include "gatzk/protocol/proof_codec.hpp"
-#include "gatzk/protocol/verifier.hpp"
-#include "gatzk/protocol/verifier_context.hpp"
-#include "gatzk/protocol/cuda_t_edge.hpp"
-#include "gatzk/util/config.hpp"
-#include "gatzk/util/route2.hpp"
-#include "gatzk/util/trace_spill.hpp"
+#include "util/cpu_threads.hpp"
+#include "algebra/vector_ops.hpp"
+#include "algebra/cuda_weighted_session.hpp"
+#include "crypto/curve.hpp"
+#include "crypto/cuda_msm.hpp"
+#include "protocol/trace.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/prover.hpp"
+#include "protocol/proof_codec.hpp"
+#include "protocol/verifier.hpp"
+#include "protocol/verifier_context.hpp"
+#include "protocol/cuda_t_edge.hpp"
+#include "util/config.hpp"
+#include "util/route2.hpp"
+#include "util/trace_spill.hpp"
 
 namespace
 {
+    void write_integer_logits(const std::string &path, const std::vector<gatzk::algebra::FieldElement> &logits)
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        if (!stream)
+            throw std::runtime_error("cannot open integer logits output: " + path);
+        for (const auto &logit : logits)
+        {
+            bool representable = false;
+            const auto signed_value = logit.native().getInt64(&representable);
+            if (!representable || gatzk::algebra::FieldElement::from_signed(signed_value) != logit)
+                throw std::runtime_error("public logit is outside the signed 64-bit range");
+            auto bits = static_cast<std::uint64_t>(signed_value);
+            for (std::size_t byte = 0; byte < sizeof(bits); ++byte, bits >>= 8)
+                stream.put(static_cast<char>(bits & 0xff));
+        }
+        stream.close();
+        if (!stream)
+            throw std::runtime_error("cannot write integer logits output: " + path);
+    }
+
+    int verify_serialized_proof(int argc, char **argv)
+    {
+        std::string proof_path, registry_path, registry_digest, logits_output;
+        for (int i = 2; i < argc; i += 2)
+        {
+            if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--"))
+                throw std::runtime_error("missing value for " + std::string(argv[i]));
+            const std::string_view option(argv[i]);
+            auto *destination = option == "--proof" ? &proof_path : option == "--registry" ? &registry_path
+                                : option == "--registry-digest" ? &registry_digest : option == "--logits-output" ? &logits_output : nullptr;
+            if (destination == nullptr || !destination->empty())
+                throw std::runtime_error("unknown or repeated verification option: " + std::string(option));
+            *destination = argv[i + 1];
+        }
+        if (proof_path.empty() || registry_path.empty() || registry_digest.empty())
+            throw std::runtime_error("usage: gatzk_run verify --proof PATH --registry PATH --registry-digest HEX");
+
+        const auto context = gatzk::protocol::load_verifier_context_from_registry(registry_path, registry_digest);
+        std::ifstream stream(proof_path, std::ios::binary | std::ios::ate);
+        const auto length = stream.tellg();
+        if (length <= 0 || static_cast<std::uintmax_t>(length) > std::numeric_limits<std::streamsize>::max())
+            throw std::runtime_error("unable to determine proof file size: " + proof_path);
+        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
+        stream.seekg(0);
+        if (!stream.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+            throw std::runtime_error("unable to read serialized proof: " + proof_path);
+
+        gatzk::protocol::RunMetrics metrics;
+        gatzk::protocol::Proof proof;
+        const auto accepted = gatzk::protocol::verify_serialized_proof(context, bytes, proof, &metrics);
+        if (accepted && !logits_output.empty())
+            write_integer_logits(logits_output, proof.public_logits);
+        std::cout << (accepted ? "VERIFY_OK" : "VERIFY_FAIL") << " verify_time_ms=" << metrics.verify_time_ms << " proof_size_bytes=" << bytes.size()
+                  << " public_logits_count=" << proof.public_logits.size() << '\n';
+        return accepted ? 0 : 1;
+    }
+
     class ExclusiveFormalRunLock
     {
     public:
@@ -239,6 +299,8 @@ int main(int argc, char **argv)
 {
     try
     {
+        if (argc > 1 && std::string_view(argv[1]) == "verify")
+            return verify_serialized_proof(argc, argv);
         auto format_ms = [](double value)
         {
             std::ostringstream stream;
@@ -321,7 +383,8 @@ int main(int argc, char **argv)
         std::string config_path;
         std::string benchmark_mode = "single";
         std::string compute_backend = GATZK_ENABLE_CUDA_BACKEND ? "cuda_hotspots" : "cpu";
-        std::string export_tag;
+        std::string export_tag, logits_output;
+        bool print_srs_capacity = false, check_integer_forward = false;
         gatzk::util::Route2Options route2;
         std::set<std::string> cli_optimization_overrides;
         auto require_option_value = [&](int &index, const std::string &option)
@@ -343,6 +406,18 @@ int main(int argc, char **argv)
             if (arg == "--config")
             {
                 config_path = require_option_value(i, arg);
+            }
+            else if (arg == "--print-srs-capacity")
+            {
+                print_srs_capacity = true;
+            }
+            else if (arg == "--check-integer-forward")
+            {
+                check_integer_forward = true;
+            }
+            else if (arg == "--logits-output")
+            {
+                logits_output = require_option_value(i, arg);
             }
             else if (arg == "--benchmark-mode")
             {
@@ -399,8 +474,10 @@ int main(int argc, char **argv)
         }
         if (config_path.empty())
         {
-            throw std::runtime_error("usage: gatzk_run --config <path>");
+            throw std::runtime_error("usage: gatzk_run --config PATH [--print-srs-capacity | --check-integer-forward [--logits-output PATH]]");
         }
+        if ((print_srs_capacity && check_integer_forward) || (!logits_output.empty() && !check_integer_forward))
+            throw std::runtime_error("invalid combination of --print-srs-capacity, --check-integer-forward, and --logits-output");
         if (benchmark_mode != "single")
         {
             throw std::runtime_error("formal mainline only supports --benchmark-mode single");
@@ -473,6 +550,38 @@ int main(int argc, char **argv)
         };
 
         auto loaded_config = gatzk::util::load_config(config_path);
+        if (check_integer_forward)
+        {
+            if (compute_backend != "cpu")
+                throw std::runtime_error("integer forward acceptance requires the CPU backend");
+            gatzk::util::set_route2_options(route2);
+            const auto check = gatzk::protocol::check_integer_forward(loaded_config);
+            if (!logits_output.empty())
+                write_integer_logits(logits_output, check.logits);
+            std::cout << "{\"integer_outputs_equal\":true,\"nodes\":" << check.nodes << ",\"edges\":" << check.edges
+                      << ",\"components\":" << check.components << ",\"classes\":" << check.classes
+                      << ",\"cpu_threads\":" << gatzk::util::available_cpu_threads()
+                      << ",\"logits_count\":" << check.logits.size() << ",\"reference_ms\":" << check.reference_ms
+                      << ",\"witness_forward_ms\":" << check.witness_forward_ms << ",\"logits_digest\":\""
+                      << gatzk::protocol::canonical_output_digest(check.logits, check.nodes, check.classes) << "\"}\n";
+            return 0;
+        }
+        if (print_srs_capacity)
+        {
+            const auto plan = gatzk::protocol::plan_srs_capacity(loaded_config);
+            std::cout << "{\"degree_bound\":" << plan.degree_bound << ",\"nodes\":" << plan.nodes << ",\"edges\":" << plan.edges
+                      << ",\"components\":" << plan.components << ",\"domain_sizes\":{";
+            bool first = true;
+            for (const auto &[name, length] : plan.domains)
+            {
+                if (!first)
+                    std::cout << ',';
+                first = false;
+                std::cout << '"' << name << "\":" << length;
+            }
+            std::cout << "}}\n";
+            return 0;
+        }
         const ExclusiveFormalRunLock formal_run_lock(std::filesystem::current_path() / "runs" / ".gatzk_run.lock");
         gatzk::util::TraceSpillLease::collect_stale(gatzk::util::TraceSpillLease::default_root());
         const auto absolute_config_path = std::filesystem::absolute(config_path).string();
@@ -506,7 +615,7 @@ int main(int argc, char **argv)
             metrics.route2_label = gatzk::util::route2_feature_label(route2);
             metrics.optimization_flags = optimization_state_notes();
             metrics.hardware_and_device =
-                "cpu_threads=" + std::to_string(std::max(1U, std::thread::hardware_concurrency())) + "; " + gatzk::algebra::cuda_device_summary();
+                "cpu_threads=" + std::to_string(gatzk::util::available_cpu_threads()) + "; " + gatzk::algebra::cuda_device_summary();
             const auto gpu_runtime_available = gatzk::algebra::cuda_backend_available();
             metrics.gpu_runtime_present = gpu_runtime_available;
             metrics.gpu_runtime_loaded = gpu_runtime_available;
@@ -571,12 +680,10 @@ int main(int argc, char **argv)
             progress(mode_label + ":trace:start");
             if (metrics.commitment_time_ms != 0.0)
                 throw std::runtime_error("online commitment work was measured before the trace interval");
-            // Start proof timing
-            gatzk::protocol::timing::start_prove_timer(&metrics);
-            const auto trace_start = std::chrono::steady_clock::now();
-            // GAT computation, trace, and dynamic commitments
+            // Independent numerical references precede the timed fused integer trace and proof.
             auto trace = gatzk::protocol::build_trace(context, &metrics);
-            const auto trace_elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - trace_start).count();
+            const auto trace_elapsed_ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - metrics.prove_timer_wall_start).count();
             metrics.lookup_trace_ms = metrics.lookup_table_pack_ms + metrics.lookup_query_pack_ms + metrics.lookup_key_build_ms +
                                       metrics.lookup_multiplicity_ms + metrics.lookup_inverse_ms + metrics.lookup_accumulator_ms +
                                       metrics.lookup_state_machine_ms + metrics.lookup_selector_mask_ms + metrics.lookup_public_helper_ms +
@@ -631,15 +738,16 @@ int main(int argc, char **argv)
 
             gatzk::protocol::timing::finish_prove_timer(&metrics);
 
-            const auto prove_wall_end = std::chrono::steady_clock::now();
+            const auto prove_wall_end = metrics.prove_timer_wall_end;
 
             gatzk::protocol::timing::assert_prove_finished(metrics);
 
             const auto prove_wall_ms = std::chrono::duration<double, std::milli>(prove_wall_end - metrics.prove_timer_wall_start).count();
 
             const auto prove_commitment_ms = metrics.commitment_time_ms - metrics.prove_timer_commitment_baseline_ms;
-            metrics.prover_wall_including_audit_ms = prove_wall_ms;
-            metrics.prover_total_ms = prove_wall_ms - metrics.prover_reference_audit_ms;
+            metrics.prover_wall_including_audit_ms =
+                std::chrono::duration<double, std::milli>(prove_wall_end - metrics.reference_audit_wall_start).count();
+            metrics.prover_total_ms = prove_wall_ms;
             metrics.prove_accounted_ms = metrics.prover_total_ms - prove_commitment_ms;
             metrics.prove_accounting_gap_ms = metrics.prove_time_ms - metrics.prove_accounted_ms;
             const auto timing_tolerance_ms = std::max(0.1, prove_wall_ms * 1e-6);
@@ -669,13 +777,8 @@ int main(int argc, char **argv)
             const auto verifier_context =
                 gatzk::protocol::load_verifier_context_from_registry(verifier_registry_path.string(), run_config.verifier_registry_digest);
             progress(mode_label + ":verify:start");
-            const auto verify_start = std::chrono::steady_clock::now();
-            const auto parsed_proof = gatzk::protocol::parse_proof(verifier_context, proof_bytes);
-            const auto proof_parse_end = std::chrono::steady_clock::now();
-            metrics.proof_parse_ms = std::chrono::duration<double, std::milli>(proof_parse_end - verify_start).count();
-            const auto verifier_accepted = gatzk::protocol::verify(verifier_context, parsed_proof, &metrics);
-            const auto verify_end = std::chrono::steady_clock::now();
-            metrics.verify_time_ms = std::chrono::duration<double, std::milli>(verify_end - verify_start).count();
+            gatzk::protocol::Proof parsed_proof;
+            const auto verifier_accepted = gatzk::protocol::verify_serialized_proof(verifier_context, proof_bytes, parsed_proof, &metrics);
             metrics.verify_misc_ms = clamp_non_negative(
                 metrics.verify_time_ms - metrics.proof_parse_ms - metrics.verify_metadata_ms - metrics.verify_transcript_ms - metrics.verify_domain_opening_ms -
                 metrics.verify_point_group_registry_ms - metrics.verify_quotient_ms - metrics.verify_external_opening_ms);
@@ -796,15 +899,16 @@ int main(int argc, char **argv)
             if (log_benchmark)
             {
                 std::cout << "dataset=" << metrics.dataset << " config=" << config_path << " backend=" << console_backend_label(metrics)
-                          << " status=" << (final_accepted ? "VERIFY_OK" : "VERIFY_FAIL") << " commitment_time_ms="
-                          << format_ms(metrics.commitment_time_ms)
-                          << " prove_time_ms=" << format_ms(metrics.prove_time_ms) << " verify_time_ms=" << format_ms(metrics.verify_time_ms)
+                          << " status=" << (final_accepted ? "VERIFY_OK" : "VERIFY_FAIL")
+                          << " request_generation_time_ms=" << format_ms(metrics.prover_total_ms)
+                          << " verify_time_ms=" << format_ms(metrics.verify_time_ms)
                           << " proof_size_bytes=" << std::to_string(metrics.proof_size_bytes) << '\n';
             }
             if (export_artifacts)
             {
                 progress(mode_label + ":export:start");
-                gatzk::protocol::export_run_artifacts(context, trace, proof, verifier_context, parsed_proof, metrics, verifier_accepted, final_accepted);
+                gatzk::protocol::export_run_artifacts(context, trace, proof, proof_bytes, verifier_context, parsed_proof, metrics, verifier_accepted,
+                                                      final_accepted);
                 progress(mode_label + ":export:done");
             }
             return final_accepted;

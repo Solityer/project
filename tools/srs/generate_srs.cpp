@@ -20,10 +20,10 @@
 
 #include <mcl/bn.hpp>
 
-#include "gatzk/algebra/field.hpp"
-#include "gatzk/crypto/compiler_artifact.hpp"
-#include "gatzk/crypto/kzg.hpp"
-#include "gatzk/protocol/schema.hpp"
+#include "algebra/field.hpp"
+#include "crypto/compiler_artifact.hpp"
+#include "crypto/kzg.hpp"
+#include "protocol/schema.hpp"
 
 namespace
 {

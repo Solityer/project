@@ -1,4 +1,4 @@
-#include "gatzk/mechanism/runtime.hpp"
+#include "mechanism/runtime.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -30,12 +30,13 @@ namespace
     void print_usage(std::ostream &out)
     {
         out << "Usage:\n"
-            << "  gatzk_mechanism run --mechanism feature_folding|shared_neighborhood --variant original|control \\\n"
+            << "  gatzk_mechanism run --mechanism feature_folding|shared_neighborhood --variant original|control|integer_shared|integer_separate \\\n"
             << "    --nodes N --edges E --width D --graphs G --seed S --backend cpu|cuda [--device INDEX] \\\n"
             << "    --witness-seed-file PATH [--real-input PATH --real-input-metadata PATH] --srs PATH \\\n"
             << "    --proof-out PATH --statement-out PATH --result-json PATH\n"
             << "  gatzk_mechanism prepare-real --config PATH --components ID[,ID...] --real-input-out PATH --metadata-out PATH\n"
             << "  gatzk_mechanism verify --proof PATH --statement PATH --srs PATH --result-json PATH\n"
+            << "    [--expected-operand-commitments-sha256 HEX (required for integer variants)]\n"
             << "  gatzk_mechanism --help\n";
     }
 
@@ -199,13 +200,15 @@ namespace
 
     VerifyOptions parse_verify_options(int argc, char **argv)
     {
-        const std::set<std::string> allowed{"--proof", "--statement", "--srs", "--result-json"};
+        const std::set<std::string> allowed{"--proof", "--statement", "--srs", "--result-json", "--expected-operand-commitments-sha256"};
         const auto values = parse_flags(argc, argv, 2, allowed);
         VerifyOptions options;
         options.proof_path = required_path(values, "--proof");
         options.statement_path = required_path(values, "--statement");
         options.srs_path = required_path(values, "--srs");
         options.result_json = required_path(values, "--result-json");
+        if (const auto digest = values.find("--expected-operand-commitments-sha256"); digest != values.end())
+            options.expected_operand_commitments_sha256 = digest->second;
         return options;
     }
 
@@ -232,6 +235,7 @@ namespace
                       << " actual_cuda=" << (receipt.actual_cuda ? "true" : "false")
                       << " commitment_time_ms=" << receipt.commitment_time_ms
                       << " prove_time_ms=" << receipt.prove_time_ms
+                      << " prover_total_ms=" << receipt.prover_total_ms
                       << " proof_size_bytes=" << receipt.proof_size_bytes
                       << " proof_sha256=" << receipt.proof_sha256 << '\n';
             return 0;

@@ -1,4 +1,5 @@
-#include "gatzk/algebra/polynomial.hpp"
+#include "util/cpu_threads.hpp"
+#include "algebra/polynomial.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -9,9 +10,9 @@
 #include <thread>
 #include <unordered_map>
 
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/util/route2.hpp"
-#include "gatzk/util/effective_memory.hpp"
+#include "algebra/vector_ops.hpp"
+#include "util/route2.hpp"
+#include "util/effective_memory.hpp"
 
 namespace gatzk::algebra
 {
@@ -139,7 +140,7 @@ namespace gatzk::algebra
             throw std::runtime_error("CUDA barycentric weight kernel failed; refusing silent CPU fallback");
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
         const bool use_parallel = route2.parallel_fft && size >= (1ULL << 20) && cpu_count > 1;
 
         if (!use_parallel)
@@ -398,7 +399,7 @@ namespace gatzk::algebra
 
         constexpr std::size_t grain = std::size_t{1} << 14;
         const auto blocks = source.size() / grain + (source.size() % grain != 0);
-        const auto hardware = std::max(1U, std::thread::hardware_concurrency());
+        const auto hardware = gatzk::util::available_cpu_threads();
         const auto workers = util::route2_options().parallel_fft ? std::min<std::size_t>(blocks, hardware) : std::size_t{1};
         const auto *input = FieldElement::native_array_data(source.data());
         const auto *points = domain->points_precomputed ? FieldElement::native_array_data(domain->points.data()) : nullptr;
@@ -501,7 +502,7 @@ namespace gatzk::algebra
         }
         constexpr std::size_t kBlockElements = std::size_t{1} << 16;
         constexpr std::size_t kParallelElements = std::size_t{1} << 19;
-        const auto hardware = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto hardware = gatzk::util::available_cpu_threads();
         const auto *input = FieldElement::native_array_data(coefficients.data());
         const auto &point = x.native();
 
@@ -649,7 +650,7 @@ namespace gatzk::algebra
             constexpr std::size_t grain = std::size_t{1} << 15;
             const auto blocks = count / grain + (count % grain != 0);
             const auto workers =
-                util::route2_options().parallel_fft ? std::min<std::size_t>(blocks, std::max(1U, std::thread::hardware_concurrency())) : std::size_t{1};
+                util::route2_options().parallel_fft ? std::min<std::size_t>(blocks, gatzk::util::available_cpu_threads()) : std::size_t{1};
             if (workers <= 1)
             {
                 fn(0, count);

@@ -1,5 +1,5 @@
 #include "codec.hpp"
-#include "gatzk/mechanism/internal.hpp"
+#include "mechanism/internal.hpp"
 #include "real_input.hpp"
 
 #include <openssl/sha.h>
@@ -32,6 +32,12 @@ namespace gatzk::mechanism
             {
                 return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
             });
+        }
+
+        bool is_derived_map_endpoint(const MechanismProof &proof, std::string_view group, std::string_view label)
+        {
+            return proof.mechanism == Mechanism::SharedNeighborhood && internal::uses_integer_numerator(proof.variant) &&
+                   group == "sn/map/at_one" && label == "sn/map/endpoint";
         }
 
         class JsonReader
@@ -206,6 +212,10 @@ namespace gatzk::mechanism
             return "original";
         if (value == Variant::Control)
             return "control";
+        if (value == Variant::IntegerShared)
+            return "integer_shared";
+        if (value == Variant::IntegerSeparate)
+            return "integer_separate";
         throw std::runtime_error("invalid variant enum");
     }
     std::string to_string(Backend value)
@@ -230,6 +240,10 @@ namespace gatzk::mechanism
             return Variant::Original;
         if (value == "control")
             return Variant::Control;
+        if (value == "integer_shared")
+            return Variant::IntegerShared;
+        if (value == "integer_separate")
+            return Variant::IntegerSeparate;
         throw std::runtime_error("unsupported variant: " + value);
     }
     Backend parse_backend(const std::string &value)
@@ -505,7 +519,8 @@ namespace gatzk::mechanism
                 std::set<std::string> members;
                 for (const auto &label : group.commitment_labels)
                 {
-                    if (!commitment_labels.contains(label) || !members.insert(label).second)
+                    if ((!commitment_labels.contains(label) && !is_derived_map_endpoint(proof, group.label, label)) ||
+                        !members.insert(label).second)
                         throw std::runtime_error("mechanism proof group has an unknown or duplicate commitment label");
                     write_string(out, label);
                 }
@@ -527,7 +542,7 @@ namespace gatzk::mechanism
             MechanismProof p;
             const auto mechanism = r.u8();
             const auto variant = r.u8();
-            if (mechanism > static_cast<std::uint8_t>(Mechanism::SharedNeighborhood) || variant > static_cast<std::uint8_t>(Variant::Control))
+            if (mechanism > static_cast<std::uint8_t>(Mechanism::SharedNeighborhood) || variant > static_cast<std::uint8_t>(Variant::IntegerSeparate))
                 throw std::runtime_error("mechanism proof has an invalid mechanism or variant");
             p.mechanism = static_cast<Mechanism>(mechanism);
             p.variant = static_cast<Variant>(variant);
@@ -565,7 +580,8 @@ namespace gatzk::mechanism
                 for (std::uint32_t j = 0; j < member_count; ++j)
                 {
                     auto label = r.string(256);
-                    if (!commitment_labels.contains(label) || !members.insert(label).second)
+                    if ((!commitment_labels.contains(label) && !is_derived_map_endpoint(p, group.label, label)) ||
+                        !members.insert(label).second)
                         throw std::runtime_error("mechanism proof group has unknown or duplicate members");
                     group.commitment_labels.push_back(std::move(label));
                 }
@@ -649,7 +665,8 @@ namespace gatzk::mechanism
                    r.parent_protocol_schema_id + "\"},\"pair_input_commitment_sha256\":\"" + r.pair_input_commitment_sha256 + "\",\"statement_sha256\":\"" +
                    r.statement_sha256 + "\",\"proof\":{\"path\":\"" + o.proof_out.string() + "\",\"sha256\":\"" + r.proof_sha256 + "\",\"size_bytes\":" +
                    std::to_string(r.proof_size_bytes) + "},\"metrics\":{\"commitment_time_ms\":" + std::to_string(r.commitment_time_ms) + ",\"prove_time_ms\":" +
-                   std::to_string(r.prove_time_ms) + "},\"cuda_warmup_time_ms\":" + std::to_string(r.cuda_warmup_time_ms) +
+                   std::to_string(r.prove_time_ms) + ",\"prover_total_ms\":" + std::to_string(r.prover_total_ms) +
+                   "},\"operand_commitments_sha256\":\"" + r.operand_commitments_sha256 + "\",\"cuda_warmup_time_ms\":" + std::to_string(r.cuda_warmup_time_ms) +
                    ",\"cuda_warmup_kernel_invocations\":" + std::to_string(r.cuda_warmup_kernel_invocations) + ",\"dataset\":\"" +
                    (r.real_input ? r.real_input_dataset : std::string("synthetic")) + "\",\"real_input\":" +
                    (r.real_input ? ("{\"schema\":\"zkgat_real_mechanism_input_v1\",\"dataset\":\"" + r.real_input_dataset +

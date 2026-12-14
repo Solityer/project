@@ -1,4 +1,4 @@
-#include "gatzk/protocol/prover.hpp"
+#include "protocol/prover.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -26,22 +26,22 @@
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 
-#include "gatzk/algebra/domain_evaluation.hpp"
-#include "gatzk/algebra/eval_backend.hpp"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/data/loader.hpp"
-#include "gatzk/model/gat.hpp"
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/lookup.hpp"
-#include "gatzk/protocol/quotients.hpp"
-#include "gatzk/protocol/proof_codec.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/util/logging.hpp"
-#include "gatzk/util/route2.hpp"
-#include "gatzk/protocol/verifier.hpp"
-#include "gatzk/protocol/verifier_context.hpp"
-#include "gatzk/build_provenance.hpp"
+#include "algebra/domain_evaluation.hpp"
+#include "algebra/eval_backend.hpp"
+#include "algebra/polynomial.hpp"
+#include "algebra/vector_ops.hpp"
+#include "data/loader.hpp"
+#include "model/gat.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/lookup.hpp"
+#include "protocol/quotients.hpp"
+#include "protocol/proof_codec.hpp"
+#include "protocol/schema.hpp"
+#include "util/logging.hpp"
+#include "util/route2.hpp"
+#include "protocol/verifier.hpp"
+#include "protocol/verifier_context.hpp"
+#include "build_configuration.hpp"
 
 namespace gatzk::protocol
 {
@@ -153,41 +153,15 @@ namespace gatzk::protocol
             }
         }
 
-        void append_u64(std::string *out, std::uint64_t value)
-        {
-            for (std::size_t i = 0; i < sizeof(value); ++i)
-                out->push_back(static_cast<char>((value >> (8U * i)) & 0xffU));
-        }
-
-        void append_string(std::string *out, std::string_view value)
-        {
-            append_u64(out, value.size());
-            out->append(value.data(), value.size());
-        }
-
-        std::string build_identity(const std::string &source_tree_hash, const std::string &binary_hash)
-        {
-            std::string bytes;
-            append_string(&bytes, gatzk::build_provenance::kBuildIdentityAlgorithm);
-            append_string(&bytes, source_tree_hash);
-            append_string(&bytes, gatzk::build_provenance::kCompilerId);
-            append_string(&bytes, gatzk::build_provenance::kCompilerVersion);
-            append_string(&bytes, gatzk::build_provenance::kBuildType);
-            append_string(&bytes, gatzk::build_provenance::kCompileFlags);
-            append_string(&bytes, binary_hash);
-            return sha256_hex(bytes);
-        }
     }
 
-    std::size_t proof_size_bytes(const Proof &proof) { return serialize_proof(proof).size(); }
-
-    void export_run_artifacts(const ProtocolContext &context, const TraceArtifacts &trace, const Proof &proof, const VerifierContext &verifier_context,
-                              const Proof &parsed_proof, RunMetrics metrics, bool verifier_accepted, bool final_accepted)
+    void export_run_artifacts(const ProtocolContext &context, const TraceArtifacts &trace, const Proof &proof,
+                              const std::vector<std::uint8_t> &proof_bytes, const VerifierContext &verifier_context, const Proof &parsed_proof,
+                              RunMetrics metrics, bool verifier_accepted, bool final_accepted)
     {
         const auto export_start = Clock::now();
         const auto export_root = (std::filesystem::path(context.config.project_root) / context.config.export_dir).string();
         util::ensure_directory(export_root);
-        const auto proof_bytes = serialize_proof(proof);
         if (proof_bytes.size() != metrics.proof_size_bytes)
         {
             throw std::runtime_error("exported canonical proof size differs from measured proof size");
@@ -310,26 +284,10 @@ namespace gatzk::protocol
         if (!validate_verifier_context(verifier_context) || verifier_context.trusted_registry_digest.empty() ||
             verifier_context.authenticated_registry_digest != verifier_context.trusted_registry_digest)
             throw std::runtime_error("artifact export requires the independently loaded authenticated verifier context");
-        if (serialize_proof(parsed_proof) != proof_bytes)
-            throw std::runtime_error("artifact export parsed proof is not byte-identical to proof.bin");
         const auto parsed_output_hash =
             canonical_output_digest(parsed_proof.public_logits, verifier_context.local.num_nodes, verifier_context.local.num_classes);
         if (trace.proof_public_output_hash.empty() || trace.proof_public_output_hash != parsed_output_hash)
             throw std::runtime_error("artifact export proof_public_output_hash is not derived from parsed proof output");
-        const auto source_tree_hash = std::string(gatzk::build_provenance::kSourceTreeHash);
-        if (source_tree_hash.size() != 64 || !std::all_of(source_tree_hash.begin(), source_tree_hash.end(),
-                                                          [](unsigned char ch) { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'); }))
-            throw std::runtime_error("embedded build source inventory hash is invalid");
-        std::error_code binary_error;
-        const auto binary_target = std::filesystem::read_symlink("/proc/self/exe", binary_error);
-        if (binary_error || binary_target.empty())
-            throw std::runtime_error("formal artifact requires the actual executable bytes via /proc/self/exe");
-        const auto binary_path = std::filesystem::absolute(binary_target).lexically_normal();
-        if (binary_path.empty() || std::filesystem::is_symlink(std::filesystem::symlink_status(binary_path, binary_error)) || binary_error ||
-            !std::filesystem::is_regular_file(binary_path, binary_error))
-            throw std::runtime_error("formal artifact executable target is not a regular non-symlink file");
-        const auto binary_hash = sha256_file_hex(binary_path);
-        const auto build_identity_value = build_identity(source_tree_hash, binary_hash);
         auto table_endpoint_string = [](const std::vector<FieldElement> &values)
         {
             std::ostringstream out;
@@ -373,26 +331,6 @@ namespace gatzk::protocol
         const auto config_id =
             context.config.model_arch_id + ":" + context.config.quant_cfg_id + ":" + context.config.static_table_id + ":" + context.config.degree_bound_id;
         const auto verifier_registry_digest = verifier_context.authenticated_registry_digest;
-        const auto source_manifest_path = std::filesystem::path(export_root) / "source_manifest.json";
-        write_exact_file(source_manifest_path, gatzk::build_provenance::kSourceManifestJson);
-        const auto source_manifest_hash = sha256_file_hex(source_manifest_path);
-        const std::map<std::string, std::string> build_receipt = {
-            {"format", "zkgat_build_receipt"},
-            {"source_manifest_path", "source_manifest.json"},
-            {"source_manifest_hash", source_manifest_hash},
-            {"source_inventory_id", gatzk::build_provenance::kSourceInventoryId},
-            {"source_tree_hash", source_tree_hash},
-            {"compiler_id", gatzk::build_provenance::kCompilerId},
-            {"compiler_version", gatzk::build_provenance::kCompilerVersion},
-            {"build_type", gatzk::build_provenance::kBuildType},
-            {"compile_flags", gatzk::build_provenance::kCompileFlags},
-            {"binary_path", binary_path.string()},
-            {"binary_hash", binary_hash},
-            {"build_identity_algorithm", gatzk::build_provenance::kBuildIdentityAlgorithm},
-            {"build_identity", build_identity_value},
-        };
-        util::write_json_object(export_root + "/build_receipt.json", build_receipt);
-        const auto build_receipt_hash = sha256_file_hex(std::filesystem::path(export_root) / "build_receipt.json");
         const std::map<std::string, std::string> verifier_report = {
             {"format", "zkgat_verifier_report"},
             {"trusted_registry_digest", verifier_context.trusted_registry_digest},
@@ -411,9 +349,6 @@ namespace gatzk::protocol
             {"security_budget_exact", metrics.security_budget_exact},
             {"public_input_digest", verifier_context.registry.public_input_digest},
             {"topology_digest", verifier_context.registry.topology_digest},
-            {"source_tree_hash", source_tree_hash},
-            {"binary_hash", binary_hash},
-            {"build_identity", build_identity_value},
         };
         util::write_json_object(export_root + "/verifier_report.json", verifier_report);
         const auto verifier_report_hash = sha256_file_hex(std::filesystem::path(export_root) / "verifier_report.json");
@@ -424,8 +359,7 @@ namespace gatzk::protocol
         const std::map<std::string, std::string> benchmark_summary = {
             {"dataset", metrics.dataset},
             {"status", final_accepted ? "VERIFY_OK" : "VERIFY_FAIL"},
-            {"commitment_time_ms", format_double(metrics.commitment_time_ms)},
-            {"prove_time_ms", format_double(metrics.prove_time_ms)},
+            {"request_generation_time_ms", format_double(metrics.prover_total_ms)},
             {"verify_time_ms", format_double(metrics.verify_time_ms)},
             {"proof_size_bytes", std::to_string(metrics.proof_size_bytes)},
         };
@@ -514,6 +448,10 @@ namespace gatzk::protocol
             {"final_formal_run_accepted", final_accepted ? "true" : "false"},
             {"benchmark_mode", metrics.benchmark_mode},
             {"timing_schema", kFormalTimingSchema},
+            {"proof_layout", "original"},
+            {"request_generation_time_ms", format_double(metrics.prover_total_ms)},
+            {"prover_time_ms", ""},
+            {"verification_time_ms", format_double(metrics.verify_time_ms)},
             {"prover_total_ms", format_double(metrics.prover_total_ms)},
             {"prover_wall_including_audit_ms", format_double(metrics.prover_wall_including_audit_ms)},
             {"prover_reference_audit_ms", format_double(metrics.prover_reference_audit_ms)},
@@ -620,6 +558,9 @@ namespace gatzk::protocol
             {"load_static_ms", format_double(metrics.load_static_ms)},
             {"notes", metrics.notes},
             {"proof_size_bytes", std::to_string(metrics.proof_size_bytes)},
+            {"full_transmission_bytes", std::to_string(proof_bytes.size())},
+            {"public_logits_bytes", std::to_string(proof.public_logits.size() * kProofScalarBytes)},
+            {"proof_core_bytes", std::to_string(proof_bytes.size() - proof.public_logits.size() * kProofScalarBytes)},
             {"verifier_reads_witness", "false"},
             {"private_plain_value_count", std::to_string(audited_private_plain_value_count)},
             {"proof_payload_audit_status", audited_private_plain_value_count == 0 ? "passed" : "failed"},
@@ -634,14 +575,10 @@ namespace gatzk::protocol
             {"quant_config_hash", sha256_hex(proof.public_metadata.quant_config)},
             {"public_input_digest", verifier_context.registry.public_input_digest},
             {"topology_digest", verifier_context.registry.topology_digest},
-            {"source_tree_hash", source_tree_hash},
-            {"source_manifest_path", "source_manifest.json"},
-            {"source_manifest_hash", source_manifest_hash},
-            {"binary_hash", binary_hash},
-            {"build_identity", build_identity_value},
-            {"build_receipt_path", "build_receipt.json"},
-            {"build_receipt_hash", build_receipt_hash},
-            {"binary_path", binary_path.string()},
+            {"compiler_id", build_configuration::compiler_id},
+            {"compiler_version", build_configuration::compiler_version},
+            {"build_type", build_configuration::build_type},
+            {"compile_flags", build_configuration::compile_flags},
             {"verifier_registry_id", verifier_context.registry.registry_id},
             {"verifier_registry_digest", verifier_registry_digest},
             {"trusted_registry_digest", verifier_context.trusted_registry_digest},
@@ -657,7 +594,7 @@ namespace gatzk::protocol
             {"security_profile_id", context.config.security_profile_id},
             {"prove_accounted_ms", format_double(metrics.prove_accounted_ms)},
             {"prove_accounting_gap_ms", format_double(metrics.prove_accounting_gap_ms)},
-            {"prove_time_ms", format_double(metrics.prove_time_ms)},
+            {"fused_generation_excluding_commitment_phases_ms", format_double(metrics.prove_time_ms)},
             {"proof_serialization_ms", format_double(metrics.proof_serialization_ms)},
             {"prove_finalize_ms", format_double(metrics.prove_finalize_ms)},
             {"quotient_build_ms", format_double(metrics.quotient_build_ms)},

@@ -1,4 +1,4 @@
-#include "gatzk/protocol/zkmap.hpp"
+#include "protocol/zkmap.hpp"
 
 #include <stdexcept>
 

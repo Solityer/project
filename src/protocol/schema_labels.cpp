@@ -1,8 +1,8 @@
-#include "gatzk/protocol/schema.hpp"
+#include "protocol/schema.hpp"
 
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/proof.hpp"
-#include "gatzk/protocol/quotients.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/proof.hpp"
+#include "protocol/quotients.hpp"
 
 #include <algorithm>
 #include <set>
@@ -73,6 +73,111 @@ namespace gatzk::protocol
     std::string canonical_matrix_column_label(const std::string &matrix_object, std::size_t column_index)
     {
         return matrix_object + "_CanCol" + std::to_string(column_index);
+    }
+
+    std::vector<std::string> CrpcRelationSpec::coefficient_commitments() const
+    {
+        std::vector<std::string> labels;
+        if (!layout.public_left)
+            for (std::size_t column = 0; column < layout.inner; ++column)
+                labels.push_back(label + "/f/" + std::to_string(column));
+        for (std::size_t row = 0; row < layout.inner; ++row)
+            labels.push_back(label + "/g/" + std::to_string(row));
+        labels.push_back(label + "/c");
+        labels.push_back(label + "/Q");
+        labels.push_back(label + "/r_Q");
+        return labels;
+    }
+
+    std::vector<std::string> CrpcRelationSpec::tail_commitments(std::size_t domain_size) const
+    {
+        const auto values = static_cast<unsigned __int128>(layout.inner) *
+                                (static_cast<unsigned __int128>(layout.left_tail) + layout.right_tail) + layout.output_tail;
+        if (domain_size < 2 || values == 0 || values > std::numeric_limits<std::size_t>::max())
+            throw std::runtime_error("CRPC tail layout is outside the registered edge domain capacity");
+        const auto blocks = static_cast<std::size_t>((values - 1) / (domain_size - 1) + 1);
+        std::vector<std::string> labels;
+        labels.reserve(blocks);
+        for (std::size_t block = 0; block < blocks; ++block)
+            labels.push_back(label + "/tail/" + std::to_string(block));
+        return labels;
+    }
+
+    std::vector<std::string> CrpcRelationSpec::basis_domains() const
+    {
+        std::set<std::string> domains{right_domain, output_domain, tail_domain};
+        if (!layout.public_left)
+            domains.insert(left_domain);
+        return {domains.begin(), domains.end()};
+    }
+
+    std::vector<CrpcRelationSpec> integer_crpc_relations(const ProtocolContext &context)
+    {
+        const auto rows = context.local.num_nodes;
+        const auto &node_domain = context.domains.n->name;
+        const auto &tail_domain = context.domains.edge->name;
+        std::vector<CrpcRelationSpec> relations;
+        const auto columns = [](const std::string &matrix, std::size_t count)
+        {
+            std::vector<std::string> labels;
+            labels.reserve(count);
+            for (std::size_t column = 0; column < count; ++column)
+                labels.push_back(canonical_matrix_column_label(matrix, column));
+            return labels;
+        };
+        const auto append_head = [&](const std::string &head, const std::string &input, const std::string &projection,
+                                     std::size_t input_width, std::size_t width, const std::string &weights_domain,
+                                     const std::string &scores_domain, std::vector<std::string> weights,
+                                     const std::string &source_weights, const std::string &target_weights)
+        {
+            // Each private coefficient polynomial has a separate C13 opening and one B8 evaluation contribution.
+            constexpr std::size_t coefficient_tail = 3;
+            const auto prefix = head + "/CRPC/";
+            const auto projection_columns = columns(projection, width);
+            const bool public_input = input.empty();
+            relations.push_back(CrpcRelationSpec{
+                prefix + "projection", {rows, input_width, width, public_input, public_input ? 0 : coefficient_tail,
+                                          coefficient_tail, coefficient_tail, coefficient_tail},
+                public_input ? std::vector<std::string>{} : columns(input, input_width), std::move(weights), projection_columns,
+                node_domain, weights_domain, node_domain, tail_domain});
+            relations.push_back(CrpcRelationSpec{
+                prefix + "source_score", {rows, width, 1, false, coefficient_tail, coefficient_tail, coefficient_tail, coefficient_tail},
+                projection_columns, {model_proof_local_label(source_weights)}, {head + "_E_src"},
+                node_domain, scores_domain, node_domain, tail_domain});
+            relations.push_back(CrpcRelationSpec{
+                prefix + "target_score", {rows, width, 1, false, coefficient_tail, coefficient_tail, coefficient_tail, coefficient_tail},
+                projection_columns, {model_proof_local_label(target_weights)}, {head + "_E_dst"},
+                node_domain, scores_domain, node_domain, tail_domain});
+        };
+        for (std::size_t layer = 0; layer < context.model.hidden_layers.size(); ++layer)
+        {
+            const auto &hidden = context.model.hidden_layers[layer];
+            for (std::size_t head = 0; head < hidden.heads.size(); ++head)
+            {
+                const auto prefix = hidden_head_prefix(layer, head);
+                const auto width = hidden.shape.head_dim;
+                std::vector<std::string> weights;
+                weights.reserve(width);
+                for (std::size_t column = 0; column < width; ++column)
+                    weights.push_back(model_proof_local_label(hidden_weight_column_label(layer, head, column)));
+                append_head(prefix, layer == 0 ? std::string{} : hidden_layer_concat_label(layer - 1), prefix + "_H_prime",
+                            hidden.input_dim, width, context.domains.in->name, context.domains.d->name, std::move(weights),
+                            hidden_src_label(layer, head), hidden_dst_label(layer, head));
+            }
+        }
+        for (std::size_t head = 0; head < context.model.output_layer.heads.size(); ++head)
+        {
+            const auto prefix = output_head_prefix(head);
+            const auto width = context.local.num_classes;
+            std::vector<std::string> weights;
+            weights.reserve(width);
+            for (std::size_t column = 0; column < width; ++column)
+                weights.push_back(model_proof_local_label(output_weight_column_label(head, column)));
+            append_head(prefix, hidden_layer_concat_label(context.model.hidden_layers.size() - 1), prefix + "_Y_prime",
+                        context.model.output_layer.input_dim, width, context.domains.cat->name, context.domains.c->name, std::move(weights),
+                        output_src_label(head), output_dst_label(head));
+        }
+        return relations;
     }
 
     std::string hidden_aggregation_binding_label(std::size_t layer_index, std::size_t local_head_index, std::string_view suffix)

@@ -1,4 +1,5 @@
-#include "gatzk/protocol/prover.hpp"
+#include "util/cpu_threads.hpp"
+#include "protocol/prover.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -48,33 +49,33 @@
 #include <openssl/sha.h>
 #include <openssl/rand.h>
 
-#include "gatzk/algebra/domain_evaluation.hpp"
-#include "gatzk/algebra/eval_backend.hpp"
-#include "gatzk/algebra/field_io.hpp"
-#include "gatzk/algebra/polynomial.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/algebra/cuda_ntt_device.hpp"
-#include "gatzk/algebra/cuda_weighted_session.hpp"
-#include "gatzk/crypto/cuda_msm.hpp"
-#include "gatzk/data/loader.hpp"
-#include "gatzk/model/gat.hpp"
-#include "gatzk/protocol/challenges.hpp"
-#include "gatzk/protocol/lookup.hpp"
-#include "gatzk/protocol/opening_registry.hpp"
-#include "gatzk/protocol/quotients.hpp"
-#include "gatzk/protocol/proof_codec.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/protocol/trace.hpp"
-#include "gatzk/util/logging.hpp"
-#include "gatzk/util/route2.hpp"
-#include "gatzk/protocol/verifier.hpp"
-#include "gatzk/protocol/cuda_t_edge.hpp"
-#include "gatzk/protocol/cuda_t_fh.hpp"
-#include "gatzk/protocol/t_edge_program.hpp"
+#include "algebra/domain_evaluation.hpp"
+#include "algebra/eval_backend.hpp"
+#include "algebra/field_io.hpp"
+#include "algebra/polynomial.hpp"
+#include "algebra/vector_ops.hpp"
+#include "algebra/cuda_ntt_device.hpp"
+#include "algebra/cuda_weighted_session.hpp"
+#include "crypto/cuda_msm.hpp"
+#include "data/loader.hpp"
+#include "model/gat.hpp"
+#include "protocol/challenges.hpp"
+#include "protocol/lookup.hpp"
+#include "protocol/opening_registry.hpp"
+#include "protocol/quotients.hpp"
+#include "protocol/proof_codec.hpp"
+#include "protocol/schema.hpp"
+#include "protocol/trace.hpp"
+#include "util/logging.hpp"
+#include "util/route2.hpp"
+#include "protocol/verifier.hpp"
+#include "protocol/cuda_t_edge.hpp"
+#include "protocol/cuda_t_fh.hpp"
+#include "protocol/t_edge_program.hpp"
 #include "protocol/internal/t_edge_descriptor.hpp"
-#include "gatzk/util/effective_memory.hpp"
-#include "gatzk/util/spill_arena_accounting.hpp"
-#include "gatzk/util/storage_reservation.hpp"
+#include "util/effective_memory.hpp"
+#include "util/spill_arena_accounting.hpp"
+#include "util/storage_reservation.hpp"
 
 namespace gatzk::protocol
 {
@@ -587,7 +588,7 @@ namespace gatzk::protocol
             }
             const auto zero_eval = domain->zero_polynomial_eval(point);
             FieldElement sum = FieldElement::zero();
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             if (valid_count >= (1ULL << 20) && cpu_count > 1)
             {
                 const auto task_count = std::min<std::size_t>(cpu_count, (valid_count + (1ULL << 20) - 1) / (1ULL << 20));
@@ -2453,7 +2454,7 @@ namespace gatzk::protocol
                     }
                 };
 
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
                 std::vector<FhAccumulatorSet> accumulators(weighted_points.size());
                 for (auto &accum : accumulators)
                 {
@@ -3333,7 +3334,7 @@ namespace gatzk::protocol
 
         template <class Fn> void parallel_for_chunks_static(std::size_t count, std::size_t min_parallel_count, std::size_t max_worker_count, Fn &&fn)
         {
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             const auto available_workers = max_worker_count == 0 ? cpu_count : std::min<std::size_t>(cpu_count, max_worker_count);
             if (count < min_parallel_count || available_workers <= 1)
             {
@@ -3454,7 +3455,7 @@ namespace gatzk::protocol
                 values->swap(inverses);
                 return;
             }
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             if (count >= (1ULL << 14) && cpu_count > 1)
             {
                 const auto chunk_count = std::min<std::size_t>(cpu_count, std::max<std::size_t>(2, count / (1ULL << 15)));
@@ -7397,7 +7398,7 @@ namespace gatzk::protocol
                         }
                     };
 
-                    const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                    const auto cpu_count = gatzk::util::available_cpu_threads();
 
                     const bool run_parallel = cpu_count > 1 && target_size_ >= 4096;
 
@@ -8053,7 +8054,7 @@ namespace gatzk::protocol
 
             template <class Fn> void parallel_for_chunks(std::size_t count, std::size_t min_parallel_count, std::size_t max_worker_count, Fn &&fn) const
             {
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
                 const auto available_workers = max_worker_count == 0 ? cpu_count : std::min<std::size_t>(cpu_count, max_worker_count);
                 if (count < min_parallel_count || available_workers <= 1)
                 {
@@ -8535,7 +8536,7 @@ namespace gatzk::protocol
                         seed_canonical_coset_aliases(wave);
                     }
                     progress_note("prove:quotient:" + label_ + ":coset_prewarm:" + std::string(wave_name) + ":start:size=" + std::to_string(wave.size()));
-                    const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                    const auto cpu_count = gatzk::util::available_cpu_threads();
 
                     std::size_t worker_cap = label_ == "t_edge" && target_size_ >= (std::size_t{1} << 24) ? 1 : 4;
                     if (label_ == "t_edge" && target_size_ <= (std::size_t{1} << 22) && cpu_count >= 8)
@@ -9772,7 +9773,7 @@ namespace gatzk::protocol
 
             auto worker_count_for_labels = [&]()
             {
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
                 if (labels.size() <= 1 || cpu_count < 8)
                 {
                     return std::size_t{1};
@@ -9935,7 +9936,7 @@ namespace gatzk::protocol
             }
             if (worker_count <= 1)
             {
-                const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+                const auto cpu_count = gatzk::util::available_cpu_threads();
 
                 const auto fh_size = context.domains.fh != nullptr ? context.domains.fh->size : 0;
 
@@ -10825,7 +10826,7 @@ namespace gatzk::protocol
             const auto remaining = kMinParallelFieldElements - bounded_work;
             bounded_work += std::min(spilled_file_value_count(*request.spilled), remaining);
         }
-        const auto available_workers = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto available_workers = gatzk::util::available_cpu_threads();
         const bool use_parallel = sequential_job_count >= 2 && bounded_work >= kMinParallelFieldElements && max_workers >= 2 && available_workers >= 2;
         const auto worker_count = use_parallel ? std::min({kWorkerCeiling, max_workers, available_workers, requests.size()}) : std::size_t{1};
 
@@ -10898,12 +10899,178 @@ namespace gatzk::protocol
         return "sha256:" + cache_sha256_hex(context.compiler_artifact->protocol_canonical_bytes + context.compiler_artifact->instance_canonical_bytes);
     }
 
+    namespace
+    {
+        util::AppConfig canonical_context_config(const util::AppConfig &config)
+        {
+            auto canonical_config = config;
+            canonical_config.quantization =
+                util::canonical_quantization_scale_chain(config.quant_cfg_id, config.hidden_profile, config.K_out,
+                                                         (std::filesystem::path(config.project_root) / "configs/quantization_scale_chain.cfg").string());
+            return canonical_config;
+        }
+
+        void load_context_inputs(ProtocolContext &context, RunMetrics *metrics)
+        {
+            const auto &config = context.config;
+            const auto &scales = context.config.quantization;
+
+            progress_note("context:load_static:start");
+            auto start = Clock::now();
+
+            context.dataset = data::load_dataset(config);
+            context.local = data::normalize_graph_input(context.dataset, config);
+            data::validate_input_feature_views(context.dataset, context.local, scales.s_input, config.input_preprocess_id);
+
+            if (config.checkpoint_bundle.empty())
+            {
+                throw std::runtime_error("formal model route requires checkpoint_bundle; "
+                                         "refusing to fall back to synthetic parameters");
+            }
+
+            const auto checkpoint_root = resolve_project_path(config.project_root, config.checkpoint_bundle);
+
+            context.model = model::load_checkpoint_bundle_parameters(checkpoint_root.string());
+
+            if (context.model.quantization_scale_chain != scales.canonical_serialization())
+            {
+                throw std::runtime_error("checkpoint bundle quantization scale chain conflicts with formal config");
+            }
+            if (context.model.input_preprocess_id != config.input_preprocess_id)
+            {
+                throw std::runtime_error("checkpoint bundle input_preprocess_id conflicts with formal config");
+            }
+
+            append_note(metrics, "model_source=checkpoint_bundle");
+
+            std::size_t formal_hidden_head_count = 0;
+            for (const auto &layer : context.model.hidden_layers)
+                formal_hidden_head_count += layer.heads.size();
+            append_note(metrics, "hidden_head_count=" + std::to_string(formal_hidden_head_count));
+
+            std::string family_reason;
+            if (!model::hidden_family_dimension_chain_is_valid(context.model, &family_reason))
+            {
+                throw std::runtime_error("formal family shape is invalid: " + family_reason);
+            }
+            bool hidden_profile_matches = context.model.hidden_profile.size() == config.hidden_profile.size();
+            for (std::size_t i = 0; hidden_profile_matches && i < config.hidden_profile.size(); ++i)
+            {
+                hidden_profile_matches = context.model.hidden_profile[i].head_count == config.hidden_profile[i].head_count &&
+                                         context.model.hidden_profile[i].head_dim == config.hidden_profile[i].head_dim;
+            }
+            if (context.model.L != config.layer_count)
+            {
+                throw std::runtime_error("config L=" + std::to_string(config.layer_count) + " conflicts with model L=" + std::to_string(context.model.L));
+            }
+            if (!hidden_profile_matches)
+            {
+                throw std::runtime_error("config hidden_profile conflicts with checkpoint manifest hidden_profile");
+            }
+            if (!config.d_in_profile.empty() && context.model.d_in_profile != config.d_in_profile)
+            {
+                throw std::runtime_error("config d_in_profile conflicts with checkpoint manifest d_in_profile");
+            }
+            if (context.model.K_out != config.K_out)
+            {
+                throw std::runtime_error("config K_out=" + std::to_string(config.K_out) + " conflicts with model K_out=" + std::to_string(context.model.K_out));
+            }
+            if (context.model.C != config.num_classes)
+            {
+                throw std::runtime_error("config num_classes=" + std::to_string(config.num_classes) + " conflicts with model C=" + std::to_string(context.model.C));
+            }
+            if (context.model.model_arch_id != config.model_arch_id)
+            {
+                throw std::runtime_error("config model_arch_id conflicts with checkpoint manifest model_arch_id");
+            }
+            if (context.model.model_param_id != config.model_param_id)
+            {
+                throw std::runtime_error("config model_param_id conflicts with checkpoint manifest model_param_id");
+            }
+            if (context.model.quant_cfg_id != config.quant_cfg_id)
+            {
+                throw std::runtime_error("config quant_cfg_id conflicts with checkpoint manifest quant_cfg_id");
+            }
+            if (context.model.static_table_id != config.static_table_id)
+            {
+                throw std::runtime_error("config static_table_id conflicts with checkpoint manifest static_table_id");
+            }
+            if (context.model.degree_bound_id != config.degree_bound_id)
+            {
+                throw std::runtime_error("config degree_bound_id conflicts with checkpoint manifest degree_bound_id");
+            }
+            auto end = Clock::now();
+            if (metrics != nullptr)
+            {
+                metrics->load_static_ms += elapsed_ms(start, end);
+            }
+            progress_note("context:load_static:done");
+        }
+
+        SrsCapacityPlan plan_context_capacity(const ProtocolContext &context)
+        {
+            const std::size_t fh_size = algebra::next_power_of_two(
+                [&]()
+                {
+                    const auto checked_product = [](std::size_t left, std::size_t right, std::string_view label)
+                    {
+                        if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right)
+                            throw std::runtime_error("feature table size overflows size_t: " + std::string(label));
+                        return left * right;
+                    };
+                    return std::max(checked_product(context.dataset.num_nodes, context.dataset.num_features, "dataset"),
+                                    checked_product(context.local.num_nodes, context.local.num_features, "local")) +
+                           2;
+                }());
+            const std::size_t d_h = hidden_head_width(context.model);
+            const std::size_t d_cat = concat_width(context.model);
+            const std::size_t in_domain_capacity = std::max<std::size_t>(context.local.num_features, model::max_hidden_input_dim(context.model));
+            const auto minimum_edge_rows = minimum_edge_trace_length(context.local.num_nodes, context.local.edges.size(), d_h, context.local.num_classes);
+            const auto table_shape = plan_canonical_static_table_shape(context);
+            const std::size_t edge_size = algebra::next_power_of_two(std::max<std::size_t>({
+                                                                         minimum_edge_rows,
+                                                                         table_shape.lrelu_table_size,
+                                                                         table_shape.elu_table_size,
+                                                                         table_shape.exp_table_size,
+                                                                         table_shape.range_table_size,
+                                                                     }) +
+                                                                     2);
+            const std::size_t in_size = algebra::next_power_of_two(in_domain_capacity + 2);
+            const std::size_t d_size = algebra::next_power_of_two(d_h + 2);
+            const std::size_t cat_size = algebra::next_power_of_two(d_cat + 2);
+            const std::size_t c_size = algebra::next_power_of_two(context.local.num_classes + 2);
+            const std::size_t n_size = algebra::next_power_of_two(context.local.num_nodes + 2);
+
+            const auto largest_domain = std::max({fh_size, edge_size, in_size, d_size, cat_size, c_size, n_size});
+            if (largest_domain > std::numeric_limits<std::size_t>::max() / 4)
+                throw std::runtime_error("SRS coefficient capacity overflows size_t");
+            return {.domains = {{"FH", fh_size}, {"edge", edge_size}, {"in", in_size}, {"d", d_size}, {"cat", cat_size}, {"C", c_size}, {"N", n_size}},
+                    .degree_bound = largest_domain * 4 - 1,
+                    .nodes = context.local.num_nodes, .edges = context.local.edges.size(), .components = context.local.graph_count};
+        }
+    }
+
+    SrsCapacityPlan plan_srs_capacity(const util::AppConfig &config)
+    {
+        ProtocolContext context;
+        context.config = canonical_context_config(config);
+        load_context_inputs(context, nullptr);
+        return plan_context_capacity(context);
+    }
+
+    IntegerForwardCheck check_integer_forward(const util::AppConfig &config)
+    {
+        ProtocolContext context;
+        context.config = canonical_context_config(config);
+        load_context_inputs(context, nullptr);
+        const auto capacity = plan_context_capacity(context);
+        context.tables = build_canonical_static_tables(context);
+        return check_integer_forward(context, capacity.domains.at("edge"));
+    }
+
     ProtocolContext build_context(const util::AppConfig &config, RunMetrics *metrics, bool retain_static_context_for_reuse)
     {
-        auto canonical_config = config;
-        canonical_config.quantization =
-            util::canonical_quantization_scale_chain(config.quant_cfg_id, config.hidden_profile, config.K_out,
-                                                     (std::filesystem::path(config.project_root) / "configs/quantization_scale_chain.cfg").string());
+        auto canonical_config = canonical_context_config(config);
         static std::mutex cache_mutex;
         static std::unordered_map<std::string, StaticContextCachePayload> cache;
         const bool allow_static_context_cache = canonical_config.batching_rule != "multi_graph_batch";
@@ -10939,133 +11106,14 @@ namespace gatzk::protocol
         ProtocolContext context;
         context.config = canonical_config;
         const auto &scales = context.config.quantization;
-
-        progress_note("context:load_static:start");
-        auto start = Clock::now();
-
-        context.dataset = data::load_dataset(canonical_config);
-        context.local = data::normalize_graph_input(context.dataset, canonical_config);
-        data::validate_input_feature_views(context.dataset, context.local, scales.s_input, canonical_config.input_preprocess_id);
-
-        if (config.checkpoint_bundle.empty())
-        {
-            throw std::runtime_error("formal model route requires checkpoint_bundle; "
-                                     "refusing to fall back to synthetic parameters");
-        }
-
-        const auto checkpoint_root = resolve_project_path(config.project_root, config.checkpoint_bundle);
-
-        context.model = model::load_checkpoint_bundle_parameters(checkpoint_root.string());
-
-        if (context.model.quantization_scale_chain != scales.canonical_serialization())
-        {
-            throw std::runtime_error("checkpoint bundle quantization scale chain conflicts with formal config");
-        }
-        if (context.model.input_preprocess_id != canonical_config.input_preprocess_id)
-        {
-            throw std::runtime_error("checkpoint bundle input_preprocess_id conflicts with formal config");
-        }
-
-        append_note(metrics, "model_source=checkpoint_bundle");
-
-        std::size_t formal_hidden_head_count = 0;
-        for (const auto &layer : context.model.hidden_layers)
-            formal_hidden_head_count += layer.heads.size();
-        append_note(metrics, "hidden_head_count=" + std::to_string(formal_hidden_head_count));
-
-        std::string family_reason;
-        if (!model::hidden_family_dimension_chain_is_valid(context.model, &family_reason))
-        {
-            throw std::runtime_error("formal family shape is invalid: " + family_reason);
-        }
-        bool hidden_profile_matches = context.model.hidden_profile.size() == config.hidden_profile.size();
-        for (std::size_t i = 0; hidden_profile_matches && i < config.hidden_profile.size(); ++i)
-        {
-            hidden_profile_matches = context.model.hidden_profile[i].head_count == config.hidden_profile[i].head_count &&
-                                     context.model.hidden_profile[i].head_dim == config.hidden_profile[i].head_dim;
-        }
-        if (context.model.L != config.layer_count)
-        {
-            throw std::runtime_error("config L=" + std::to_string(config.layer_count) + " conflicts with model L=" + std::to_string(context.model.L));
-        }
-        if (!hidden_profile_matches)
-        {
-            throw std::runtime_error("config hidden_profile conflicts with checkpoint manifest hidden_profile");
-        }
-        if (!config.d_in_profile.empty() && context.model.d_in_profile != config.d_in_profile)
-        {
-            throw std::runtime_error("config d_in_profile conflicts with checkpoint manifest d_in_profile");
-        }
-        if (context.model.K_out != config.K_out)
-        {
-            throw std::runtime_error("config K_out=" + std::to_string(config.K_out) + " conflicts with model K_out=" + std::to_string(context.model.K_out));
-        }
-        if (context.model.C != config.num_classes)
-        {
-            throw std::runtime_error("config num_classes=" + std::to_string(config.num_classes) + " conflicts with model C=" + std::to_string(context.model.C));
-        }
-        if (context.model.model_arch_id != config.model_arch_id)
-        {
-            throw std::runtime_error("config model_arch_id conflicts with checkpoint manifest model_arch_id");
-        }
-        if (context.model.model_param_id != config.model_param_id)
-        {
-            throw std::runtime_error("config model_param_id conflicts with checkpoint manifest model_param_id");
-        }
-        if (context.model.quant_cfg_id != config.quant_cfg_id)
-        {
-            throw std::runtime_error("config quant_cfg_id conflicts with checkpoint manifest quant_cfg_id");
-        }
-        if (context.model.static_table_id != config.static_table_id)
-        {
-            throw std::runtime_error("config static_table_id conflicts with checkpoint manifest static_table_id");
-        }
-        if (context.model.degree_bound_id != config.degree_bound_id)
-        {
-            throw std::runtime_error("config degree_bound_id conflicts with checkpoint manifest degree_bound_id");
-        }
-        auto end = Clock::now();
-        if (metrics != nullptr)
-        {
-            metrics->load_static_ms += elapsed_ms(start, end);
-        }
-        progress_note("context:load_static:done");
-
+        load_context_inputs(context, metrics);
         progress_note("context:domains:start");
-        start = Clock::now();
-        const std::size_t fh_size = algebra::next_power_of_two(
-            [&]()
-            {
-                const auto checked_product = [](std::size_t left, std::size_t right, std::string_view label)
-                {
-                    if (right != 0 && left > std::numeric_limits<std::size_t>::max() / right)
-                        throw std::runtime_error("feature table size overflows size_t: " + std::string(label));
-                    return left * right;
-                };
-                return std::max(checked_product(context.dataset.num_nodes, context.dataset.num_features, "dataset"),
-                                checked_product(context.local.num_nodes, context.local.num_features, "local")) +
-                       2;
-            }());
+        auto start = Clock::now();
+        const auto capacity = plan_context_capacity(context);
+        const auto &sizes = capacity.domains;
+        const auto fh_size = sizes.at("FH"), edge_size = sizes.at("edge"), in_size = sizes.at("in"), d_size = sizes.at("d"), cat_size = sizes.at("cat"),
+                   c_size = sizes.at("C"), n_size = sizes.at("N");
         const auto dataset_feature_count = context.dataset.num_nodes * context.dataset.num_features;
-        const std::size_t d_h = hidden_head_width(context.model);
-        const std::size_t d_cat = concat_width(context.model);
-        const std::size_t in_domain_capacity = std::max<std::size_t>(context.local.num_features, model::max_hidden_input_dim(context.model));
-        const auto minimum_edge_rows = minimum_edge_trace_length(context.local.num_nodes, context.local.edges.size(), d_h, context.local.num_classes);
-        const auto table_shape = plan_canonical_static_table_shape(context);
-        const std::size_t edge_size = algebra::next_power_of_two(std::max<std::size_t>({
-                                                                     minimum_edge_rows,
-                                                                     table_shape.lrelu_table_size,
-                                                                     table_shape.elu_table_size,
-                                                                     table_shape.exp_table_size,
-                                                                     table_shape.range_table_size,
-                                                                 }) +
-                                                                 2);
-        const std::size_t in_size = algebra::next_power_of_two(in_domain_capacity + 2);
-        const std::size_t d_size = algebra::next_power_of_two(d_h + 2);
-        const std::size_t cat_size = algebra::next_power_of_two(d_cat + 2);
-        const std::size_t c_size = algebra::next_power_of_two(context.local.num_classes + 2);
-        const std::size_t n_size = algebra::next_power_of_two(context.local.num_nodes + 2);
-
         context.domains = WorkDomains{
             .fh = algebra::RootOfUnityDomain::create("FH", fh_size),
             .edge = algebra::RootOfUnityDomain::create("edge", edge_size),
@@ -11087,7 +11135,7 @@ namespace gatzk::protocol
                                                                                         });
         }
         context.domains.output_head = AttentionHeadDomains{.in = context.domains.cat, .d = context.domains.c};
-        end = Clock::now();
+        auto end = Clock::now();
         if (metrics != nullptr)
         {
             metrics->fft_plan_ms += elapsed_ms(start, end);
@@ -11096,26 +11144,9 @@ namespace gatzk::protocol
 
         progress_note("context:srs:start");
         start = Clock::now();
-        const std::size_t required_coefficient_count = std::max<std::size_t>({
-            fh_size * 4,
-            edge_size * 4,
-            in_size * 4,
-            d_size * 4,
-            cat_size * 4,
-            c_size * 4,
-            n_size * 4,
-        });
-        context.kzg = crypto::KZG::load_keys_for_domains(resolve_project_path(config.project_root, config.srs_path).string(), config.srs_type, config.srs_id,
-                                                         {
-                                                             {"FH", fh_size},
-                                                             {"edge", edge_size},
-                                                             {"in", in_size},
-                                                             {"d", d_size},
-                                                             {"cat", cat_size},
-                                                             {"C", c_size},
-                                                             {"N", n_size},
-                                                         },
-                                                         required_coefficient_count);
+        const std::vector<std::pair<std::string, std::size_t>> lagrange_domains(sizes.begin(), sizes.end());
+        context.kzg = crypto::KZG::load_keys_for_domains(resolve_project_path(config.project_root, config.srs_path).string(), config.srs_type,
+                                                         config.srs_id, lagrange_domains, capacity.degree_bound + 1);
         std::string envelope_reason;
         if (!instance_within_authenticated_max_envelope(context, &envelope_reason))
             throw std::runtime_error(envelope_reason);
@@ -11808,7 +11839,7 @@ namespace gatzk::protocol
             bundle_results.push_back(build_bundle(spec));
         }
 
-        if (std::thread::hardware_concurrency() > 1)
+        if (gatzk::util::available_cpu_threads() > 1)
         {
             std::vector<std::future<BundleBuildResult>> futures;
 
@@ -12526,7 +12557,7 @@ namespace gatzk::protocol
             auto work_order = indices;
             const auto &estimated_work = estimate_point_group_work;
             std::stable_sort(work_order.begin(), work_order.end(), [&](std::size_t lhs, std::size_t rhs) { return estimated_work(lhs) > estimated_work(rhs); });
-            const auto hardware_workers = std::max<unsigned>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             std::vector<util::OpeningMemoryWorkset> opening_worksets;
             opening_worksets.reserve(work_order.size());
@@ -12806,7 +12837,7 @@ namespace gatzk::protocol
                 }
             }
 
-            const auto hardware_workers = std::max<unsigned>(1, std::thread::hardware_concurrency());
+            const auto hardware_workers = gatzk::util::available_cpu_threads();
 
             const auto inner_worker_count = std::min<std::size_t>(16, std::max<std::size_t>(1, static_cast<std::size_t>(hardware_workers) / 2));
 

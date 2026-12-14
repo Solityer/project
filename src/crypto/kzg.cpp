@@ -1,4 +1,5 @@
-#include "gatzk/crypto/kzg.hpp"
+#include "util/cpu_threads.hpp"
+#include "crypto/kzg.hpp"
 
 #include <algorithm>
 #include <array>
@@ -31,14 +32,14 @@
 #include <openssl/rand.h>
 #include <condition_variable>
 
-#include "gatzk/algebra/domain_evaluation.hpp"
-#include "gatzk/algebra/field_io.hpp"
-#include "gatzk/algebra/vector_ops.hpp"
-#include "gatzk/crypto/compiler_artifact.hpp"
-#include "gatzk/crypto/cuda_msm.hpp"
-#include "gatzk/protocol/schema.hpp"
-#include "gatzk/util/logging.hpp"
-#include "gatzk/util/route2.hpp"
+#include "algebra/domain_evaluation.hpp"
+#include "algebra/field_io.hpp"
+#include "algebra/vector_ops.hpp"
+#include "crypto/compiler_artifact.hpp"
+#include "crypto/cuda_msm.hpp"
+#include "protocol/schema.hpp"
+#include "util/logging.hpp"
+#include "util/route2.hpp"
 namespace gatzk::crypto
 {
     std::vector<std::string> select_lagrange_srs_domains(const SRSManifest &manifest,
@@ -1195,7 +1196,7 @@ namespace gatzk::crypto
                 }
             };
 
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
 
             const auto chunk_count = load_count == 0 ? std::size_t{0} : (load_count + kCanonicalWorkerChunkPoints - 1) / kCanonicalWorkerChunkPoints;
 
@@ -1751,7 +1752,7 @@ namespace gatzk::crypto
 
         template <class Fn> void parallel_for_chunks_capped(std::size_t count, std::size_t min_parallel_count, std::size_t max_worker_count, Fn &&fn)
         {
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
             const auto available_workers = max_worker_count == 0 ? cpu_count : std::min<std::size_t>(cpu_count, max_worker_count);
             if (count < min_parallel_count || available_workers <= 1)
             {
@@ -2688,8 +2689,8 @@ namespace gatzk::crypto
             auto *quotient_native = FieldElement::mutable_native_array_data(quotient->data());
             const auto &point_native = point.native();
             const auto quotient_size = coefficient_count - 1;
-            const auto available_workers = worker_cap == 0 ? std::max<std::size_t>(1, std::thread::hardware_concurrency())
-                                                           : std::min<std::size_t>(std::max<std::size_t>(1, std::thread::hardware_concurrency()), worker_cap);
+            const auto available_workers = worker_cap == 0 ? gatzk::util::available_cpu_threads()
+                                                           : std::min<std::size_t>(gatzk::util::available_cpu_threads(), worker_cap);
             constexpr std::size_t kParallelThreshold = 1ULL << 18;
             if (quotient_size < kParallelThreshold || available_workers <= 1)
             {
@@ -4409,7 +4410,7 @@ namespace gatzk::crypto
                 return;
             }
 
-            const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+            const auto cpu_count = gatzk::util::available_cpu_threads();
 
             const auto available_workers = worker_cap == 0 ? cpu_count : std::min<std::size_t>(cpu_count, worker_cap);
 
@@ -5743,7 +5744,7 @@ namespace gatzk::crypto
             }
         }
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
 
         auto commit_one = [&](std::size_t index, const G1MSMExecutionOptions *options)
         {
@@ -6009,7 +6010,7 @@ namespace gatzk::crypto
 
         const auto msm_start = Clock::now();
 
-        const auto cpu_count = std::max<std::size_t>(1, std::thread::hardware_concurrency());
+        const auto cpu_count = gatzk::util::available_cpu_threads();
 
         auto commit_one = [&](std::size_t index, const G1MSMExecutionOptions *options)
         {
