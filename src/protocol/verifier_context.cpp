@@ -691,6 +691,8 @@ namespace gatzk::protocol
             out.output_mode = config.output_mode;
             out.opening_mode = config.opening_mode;
             out.binding_mode = config.binding_mode;
+            out.feature_folding = config.feature_folding;
+            out.shared_neighborhood = config.shared_neighborhood;
             out.proof_task = config.proof_task;
             out.security_profile_id = config.security_profile_id;
             out.num_classes = config.num_classes;
@@ -1348,6 +1350,7 @@ namespace gatzk::protocol
             if (context.config.srs_type != "trusted_srs" || context.config.privacy_policy != "model_and_trace_hidden" ||
                 context.config.input_privacy != "public_graph_public_features" || context.config.output_mode != "public_logits" ||
                 context.config.opening_mode != "point_grouped_batch_opening" || context.config.binding_mode != "zk_subproof_for_crpc" ||
+                !context.config.feature_folding || !context.config.shared_neighborhood ||
                 context.config.proof_task != "node_classification_full_gat" || context.config.security_profile_id != "zkgat_secure_profile")
                 return false;
             try
@@ -2065,6 +2068,8 @@ namespace gatzk::protocol
             out.config.output_mode = verifier_context.config.output_mode;
             out.config.opening_mode = verifier_context.config.opening_mode;
             out.config.binding_mode = verifier_context.config.binding_mode;
+            out.config.feature_folding = verifier_context.config.feature_folding;
+            out.config.shared_neighborhood = verifier_context.config.shared_neighborhood;
             out.config.proof_task = verifier_context.config.proof_task;
             out.config.security_profile_id = verifier_context.config.security_profile_id;
             out.config.num_classes = verifier_context.config.num_classes;

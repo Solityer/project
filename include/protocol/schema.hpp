@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "algebra/field.hpp"
@@ -18,6 +19,8 @@ namespace gatzk::protocol
     struct StaticTables;
     struct ProtocolCompilerArtifact;
     struct BindingRelationMeta;
+    struct AggregationRelationMeta;
+    enum class PayloadValueKind;
     struct KZGShiftRelationMeta;
     struct MetadataReference;
 
@@ -205,6 +208,7 @@ namespace gatzk::protocol
     struct CrpcRelationSpec
     {
         std::string label;
+        std::string owner_relation_id;
         CrpcLayout layout;
         std::vector<std::string> left_objects;
         std::vector<std::string> right_objects;
@@ -217,6 +221,8 @@ namespace gatzk::protocol
         std::vector<std::string> coefficient_commitments() const;
         std::vector<std::string> tail_commitments(std::size_t domain_size) const;
         std::vector<std::string> basis_domains() const;
+        std::string basis_state(const std::string &domain) const { return label + "/basis-sum/" + domain; }
+        std::vector<std::string> commitment_order(std::size_t domain_size) const;
     };
 
     struct ProtocolCompilerArtifact
@@ -274,6 +280,53 @@ namespace gatzk::protocol
 
     std::vector<BroadcastFlatBindingSpec> broadcast_flat_binding_specs(const ProtocolContext &context);
     std::vector<CrpcRelationSpec> integer_crpc_relations(const ProtocolContext &context);
+    bool legacy_neighborhood_object(std::string_view suffix);
+
+    struct CrpcProofInventory
+    {
+        std::vector<std::string> commitments;
+        std::vector<std::tuple<std::string, std::string, std::size_t, PayloadValueKind>> evaluations;
+        std::vector<std::string> opening_references;
+    };
+
+    CrpcProofInventory crpc_proof_inventory(const ProtocolContext &context, std::string_view owner,
+                                            const std::map<std::string, algebra::FieldElement> &challenges);
+
+    struct CrpcBasisTerm
+    {
+        std::string object;
+        std::string weights;
+        algebra::FieldElement scale;
+    };
+
+    struct CrpcBasisDomainConstraint
+    {
+        std::string state;
+        std::vector<CrpcBasisTerm> terms;
+    };
+
+    struct CrpcBasisPlan
+    {
+        std::map<std::string, std::vector<CrpcBasisDomainConstraint>> constraints;
+        std::vector<algebra::Polynomial> weights;
+    };
+
+    CrpcBasisPlan build_crpc_basis_plan(const ProtocolContext &context, const std::map<std::string, algebra::FieldElement> &challenges,
+                                        bool materialize_weights);
+
+    struct IntegerAggregationMap
+    {
+        std::string node_object;
+        std::string edge_object;
+        bool source_index;
+
+        std::string node_weight() const { return edge_object + "_MapNodeWeight"; }
+        std::string edge_weight() const { return edge_object + "_MapEdgeWeight"; }
+    };
+
+    std::vector<IntegerAggregationMap> integer_aggregation_maps(const ProtocolContext &context, const AggregationRelationMeta &relation);
+    std::vector<algebra::Polynomial> integer_aggregation_map_weights(const ProtocolContext &context, const AggregationRelationMeta &relation,
+                                                                   const algebra::FieldElement &r, const algebra::FieldElement &chi);
 
     std::vector<MetadataReference> route_opening_references(const ProtocolContext &context, const std::map<std::string, algebra::FieldElement> &challenges);
 

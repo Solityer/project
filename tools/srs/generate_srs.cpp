@@ -937,6 +937,12 @@ int main(int argc, char **argv)
                       << " consistency_hash=" << keys.manifest.srs_consistency_hash << "\n";
             return 0;
         }
+        if (argc == 3 && std::string_view(argv[1]) == "check-compiler")
+        {
+            mcl::bn::initPairing(mcl::BLS12_381);
+            (void)load_compiler_artifact(argv[2]);
+            return 0;
+        }
         if (argc >= 2 && std::string_view(argv[1]) == "compile")
         {
             if (argc < 6)
@@ -957,6 +963,7 @@ int main(int argc, char **argv)
         if (argc != 5 || std::string_view(argv[1]) != "ceremony")
         {
             std::cerr << "usage: generate_srs validate <srs-dir> <srs-id>\n"
+                      << "   or: generate_srs check-compiler <compiler-artifact>\n"
                       << "   or: generate_srs ceremony <output-dir> <compiler-artifact> <srs-id>\n";
             return 2;
         }

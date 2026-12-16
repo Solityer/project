@@ -81,6 +81,8 @@ namespace gatzk::protocol
 
     void crpc_basis_contributions(const CrpcLayout &layout, const algebra::FieldElement &gamma, const algebra::FieldElement &chi,
                                   const CrpcBasisContribution &contribute);
+    std::vector<std::vector<algebra::FieldElement>> crpc_basis_tail_weights(const CrpcLayout &layout, const algebra::FieldElement &gamma,
+                                                                          const algebra::FieldElement &chi, std::size_t block_capacity);
     std::vector<crypto::Commitment> commit_crpc_basis_states(const CrpcLayout &layout, const CrpcBasisSources &sources,
                                                              const algebra::FieldElement &gamma, const algebra::FieldElement &chi,
                                                              std::size_t mask_length, const std::string &label, const crypto::KZGKeyPair &key);
@@ -102,6 +104,7 @@ namespace gatzk::protocol
     // Materialize the K1 combination with one dense buffer, even for strided inputs.
     // Its public constituent value list must already have been absorbed before rho.
     crypto::Commitment fold_crpc_opening(const CrpcWitness &witness, const algebra::FieldElement &rho, const std::string &label);
+    crypto::Commitment fold_crpc_commitments(std::span<const crypto::Commitment> commitments, const algebra::FieldElement &rho, const std::string &label);
 
     bool verify_crpc_opening(const CrpcLayout &layout, const std::vector<crypto::Commitment> &commitments, const algebra::FieldElement &gamma,
                              const std::vector<algebra::FieldElement> &claims, const algebra::FieldElement &rho,

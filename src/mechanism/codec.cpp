@@ -216,6 +216,12 @@ namespace gatzk::mechanism
             return "integer_shared";
         if (value == Variant::IntegerSeparate)
             return "integer_separate";
+        if (value == Variant::IntegerSharedUnfolded)
+            return "integer_shared_unfolded";
+        if (value == Variant::IntegerCoordinateLogUp)
+            return "integer_coordinate_logup";
+        if (value == Variant::IntegerTupleLogUp)
+            return "integer_tuple_logup";
         throw std::runtime_error("invalid variant enum");
     }
     std::string to_string(Backend value)
@@ -244,6 +250,12 @@ namespace gatzk::mechanism
             return Variant::IntegerShared;
         if (value == "integer_separate")
             return Variant::IntegerSeparate;
+        if (value == "integer_shared_unfolded")
+            return Variant::IntegerSharedUnfolded;
+        if (value == "integer_coordinate_logup")
+            return Variant::IntegerCoordinateLogUp;
+        if (value == "integer_tuple_logup")
+            return Variant::IntegerTupleLogUp;
         throw std::runtime_error("unsupported variant: " + value);
     }
     Backend parse_backend(const std::string &value)
@@ -542,7 +554,7 @@ namespace gatzk::mechanism
             MechanismProof p;
             const auto mechanism = r.u8();
             const auto variant = r.u8();
-            if (mechanism > static_cast<std::uint8_t>(Mechanism::SharedNeighborhood) || variant > static_cast<std::uint8_t>(Variant::IntegerSeparate))
+            if (mechanism > static_cast<std::uint8_t>(Mechanism::SharedNeighborhood) || variant > static_cast<std::uint8_t>(Variant::IntegerTupleLogUp))
                 throw std::runtime_error("mechanism proof has an invalid mechanism or variant");
             p.mechanism = static_cast<Mechanism>(mechanism);
             p.variant = static_cast<Variant>(variant);

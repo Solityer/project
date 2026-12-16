@@ -93,6 +93,15 @@ namespace
         require(query != map->commitment_labels.end(), "Cora SN omitted the opened mapped source");
         map->values.at(query - map->commitment_labels.begin()) += FieldElement::one();
         require(!verify(s, changed_opening, vk), "integer SN accepted a changed Cora source opening");
+        if (internal::materializes_integer_edge_projection(s.variant))
+        {
+            const auto coordinate = std::find(map->commitment_labels.begin(), map->commitment_labels.end(),
+                                              "sn/P_edge/" + std::to_string(s.width - 1));
+            require(coordinate != map->commitment_labels.end(), "unfolded Cora SN omitted its final edge coordinate");
+            map->values.at(query - map->commitment_labels.begin()) -= FieldElement::one();
+            map->values.at(coordinate - map->commitment_labels.begin()) += FieldElement::one();
+            require(!verify(s, changed_opening, vk), "unfolded Cora SN accepted an altered final coordinate");
+        }
         auto bad_endpoint = parsed;
         const auto endpoint = std::find_if(bad_endpoint.opening_groups.begin(), bad_endpoint.opening_groups.end(),
             [](const OpeningGroup &group) { return group.label == "sn/map/at_one"; });
@@ -147,6 +156,14 @@ int main(int argc, char **argv)
         public_key.vk = key.vk;
         check(s, input, key, public_key);
         s.variant = Variant::IntegerSeparate;
+        check(s, input, key, public_key);
+        s.variant = Variant::IntegerSharedUnfolded;
+        s.width = 3;
+        check(s, input, key, public_key);
+        s.width = 8;
+        s.variant = Variant::IntegerCoordinateLogUp;
+        check(s, input, key, public_key);
+        s.variant = Variant::IntegerTupleLogUp;
         check(s, input, key, public_key);
     }
     catch (const std::exception &error)

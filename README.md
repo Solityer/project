@@ -17,7 +17,7 @@ zkGAT 对图注意力网络（Graph Attention Network，GAT）的推理计算生
 研究一 CPU 构建使用 DGX Spark ARM64 Linux、C++20 编译器、CMake、Ninja、GNU Make、Git、Python 3、OpenSSL 开发文件以及 Clang。CMake 在构建目录中获取并构建固定版本的 MCL，优先使用本地 Git 对象，再从上游获取。
 
 ```bash
-cmake -S . -B build/research1-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DGATZK_ENABLE_CUDA_BACKEND=OFF
+cmake -S . -B build/research1-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/research1-cpu --parallel 4
 ```
 
@@ -40,7 +40,7 @@ python3 scripts/run_original_layout.py --run --repetitions 3
 
 每次调用输出 `results/original_layout/<session>/status.json`。证明运行同时保存 `rep-<n>.log`、`rep-<n>.resource.txt` 和 `rep-<n>/single/` 下的 `proof.bin`、`run_manifest.json`、`verifier_report.json`。成功计数要求 CPU 序列化证明通过独立验证，完整整数 logits 与参考一致，安全预算通过。原生时间字段保留旧布局的计时口径。本入口仍需以 §12.8 计时边界验收后才能纳入正式性能比较。
 
-当前 CPU 实验矩阵、数据与设置准备、对照验收和结果台账见 [研究一 CPU 实验入口](docs/research1_cpu.md)。旧 CUDA 机制实验仅作历史记录。 [历史机制实验](docs/mechanism_ablation.md)
+第 12 章主实验的配置、准备、运行与汇总见 [研究一 CPU 主实验](docs/research1_cpu.md)。
 
 ## 项目结构与代码阅读
 

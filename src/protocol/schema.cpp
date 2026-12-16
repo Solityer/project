@@ -1205,6 +1205,7 @@ namespace gatzk::protocol
     std::vector<FlatMatrixBindingSpec> flat_matrix_binding_specs(const ProtocolContext &context)
     {
         std::vector<FlatMatrixBindingSpec> out;
+        const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
 
         for (std::size_t layer = 0; layer < context.model.hidden_layers.size(); ++layer)
         {
@@ -1218,7 +1219,7 @@ namespace gatzk::protocol
 
                 const auto width = context.model.hidden_layers[layer].shape.head_dim;
 
-                for (const auto &[kind, matrix, flat] : std::vector<std::tuple<std::string, std::string, std::string>>{
+                auto bindings = std::vector<std::tuple<std::string, std::string, std::string>>{
                          {
                              "aggpre",
                              prefix + "_H_agg_pre",
@@ -1229,7 +1230,10 @@ namespace gatzk::protocol
                              prefix + "_H_agg",
                              prefix + "_H_agg_flat",
                          },
-                     })
+                     };
+                if (integer_numerator)
+                    bindings.emplace_back("numerator", prefix + "_J", prefix + "_H_agg_num_flat");
+                for (const auto &[kind, matrix, flat] : bindings)
                 {
                     out.push_back(FlatMatrixBindingSpec{
                         .relation_id = base + "_flat_" + kind,
@@ -1256,7 +1260,7 @@ namespace gatzk::protocol
 
             const auto base = "P_SB_out" + std::to_string(head);
 
-            for (const auto &[kind, matrix, flat] : std::vector<std::tuple<std::string, std::string, std::string>>{
+            auto bindings = std::vector<std::tuple<std::string, std::string, std::string>>{
                      {
                          "ylin",
                          output_y_lin_label(head),
@@ -1267,7 +1271,10 @@ namespace gatzk::protocol
                          output_y_label(head),
                          prefix + "_Y_flat",
                      },
-                 })
+                 };
+            if (integer_numerator)
+                bindings.emplace_back("numerator", prefix + "_J", prefix + "_Y_agg_num_flat");
+            for (const auto &[kind, matrix, flat] : bindings)
             {
                 out.push_back(FlatMatrixBindingSpec{
                     .relation_id = base + "_flat_" + kind,
@@ -1346,6 +1353,7 @@ namespace gatzk::protocol
 
     std::vector<BindingRelationMeta> build_binding_relation_metadata(const ProtocolContext &context, const ProtocolCompilerArtifact &artifact)
     {
+        const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
         std::unordered_map<std::string, std::size_t> blinder_counts;
         blinder_counts.reserve(artifact.observation_ledger.size());
         for (const auto &entry : artifact.observation_ledger)
@@ -1401,6 +1409,8 @@ namespace gatzk::protocol
                 .node_terminal_point = context.domains.n->point_at(context.local.num_nodes),
                 .edge_terminal_point = context.domains.edge->point_at(context.local.edges.size()),
             };
+            if (integer_numerator)
+                return route;
             route.terminal_delta = route.edge_terminal_point - route.node_terminal_point;
             route.configured_shift_degree = context.domains.edge->size + blinder_count(route.edge_accumulator_object) - 1;
             route.shift_domain_size = next_power_of_two_checked(2 * route.configured_shift_degree + 1);
@@ -1428,10 +1438,22 @@ namespace gatzk::protocol
             };
             relation.source_route = aggregation_route(relation_id, prefix, "src", "P_src", relation.source_node_object, relation.source_edge_object);
             relation.target_route = aggregation_route(relation_id, prefix, "dst", "P_dst", relation.target_node_object, relation.target_edge_object);
-            relation.commitment_order = {
-                relation.source_node_object, relation.target_node_object, relation.source_edge_object,
-                relation.target_edge_object, relation.product_object,     relation.psq_object,
-            };
+            if (integer_numerator && !context.config.feature_folding)
+                for (std::size_t lane = 0; lane < columns; ++lane)
+                    relation.commitment_order.push_back(relation.projection_edge_column(lane));
+            for (const auto *object : {&relation.source_node_object, &relation.target_node_object, &relation.source_edge_object,
+                                       &relation.target_edge_object, &relation.product_object})
+                relation.commitment_order.push_back(*object);
+            if (integer_numerator)
+            {
+                relation.commitment_order.push_back(relation.source_route.node_accumulator_object);
+                relation.commitment_order.push_back(relation.source_route.edge_accumulator_object);
+            }
+            relation.commitment_order.push_back(relation.psq_object);
+            if (integer_numerator && !context.config.shared_neighborhood)
+                relation.commitment_order.push_back(relation.denominator_psq_object());
+            if (integer_numerator)
+                return relation;
             const auto append_route = [&](const AggregationRouteRelationMeta &route)
             {
                 for (const auto *object : {&route.table_object, &route.query_object, &route.node_inverse_object, &route.edge_inverse_object,
@@ -1495,9 +1517,13 @@ namespace gatzk::protocol
                                                                    prefix + "_H_agg_pre", context.local.num_nodes, width));
                 meta.canonical_matrices.push_back(canonical_matrix("canonical:hidden:H_agg:l" + std::to_string(layer) + ":h" + std::to_string(head),
                                                                    prefix + "_H_agg", context.local.num_nodes, width));
+                if (integer_numerator)
+                    meta.canonical_matrices.push_back(canonical_matrix("canonical:hidden:J:l" + std::to_string(layer) + ":h" + std::to_string(head),
+                                                                       prefix + "_J", context.local.num_nodes, width));
                 meta.aggregation_relations.push_back(aggregation_relation("aggregation:hidden:l" + std::to_string(layer) + ":h" + std::to_string(head),
                                                                           hidden_aggregation_binding_label(layer, head, ""), prefix + "_H_prime",
-                                                                          prefix + "_H_agg_pre", prefix + "_alpha", width));
+                                                                          prefix + (integer_numerator ? "_J" : "_H_agg_pre"),
+                                                                          prefix + (integer_numerator ? "_U" : "_alpha"), width));
                 const auto append_route_terminal = [&](const std::string &role, const std::string &route_suffix)
                 {
                     meta.route_terminal_relations.push_back(
@@ -1545,8 +1571,13 @@ namespace gatzk::protocol
                                                                context.local.num_nodes, context.local.num_classes));
             meta.canonical_matrices.push_back(
                 canonical_matrix("canonical:output:Y_head:" + std::to_string(head), output_y_label(head), context.local.num_nodes, context.local.num_classes));
+            if (integer_numerator)
+                meta.canonical_matrices.push_back(canonical_matrix("canonical:output:J:" + std::to_string(head), matrix_prefix + "_J",
+                                                                   context.local.num_nodes, context.local.num_classes));
             meta.aggregation_relations.push_back(aggregation_relation("aggregation:output:" + std::to_string(head), output_aggregation_binding_label(head, ""),
-                                                                      matrix_prefix + "_Y_prime", output_y_lin_label(head), matrix_prefix + "_alpha",
+                                                                      matrix_prefix + "_Y_prime",
+                                                                      integer_numerator ? matrix_prefix + "_J" : output_y_lin_label(head),
+                                                                      matrix_prefix + (integer_numerator ? "_U" : "_alpha"),
                                                                       context.local.num_classes));
             const auto append_route_terminal = [&](const std::string &role, const std::string &route_suffix)
             {
@@ -1819,8 +1850,13 @@ namespace gatzk::protocol
             for (const auto &route : binding.route_terminal_relations)
                 append_route(route, route.challenge_label);
             for (const auto &aggregation : binding.aggregation_relations)
-                for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
-                    append_route(*route, route->terminal_challenge_label);
+            {
+                if (aggregation.uses_public_mapping())
+                    references.push_back({opening_group_reference(context, challenges, algebra::FieldElement::one())});
+                else
+                    for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
+                        append_route(*route, route->terminal_challenge_label);
+            }
         }
         return references;
     }
@@ -1842,6 +1878,7 @@ namespace gatzk::protocol
     ProofSchema build_proof_schema(const ProtocolContext &context)
     {
         ProofSchema schema;
+        const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
         auto padding_mode = [](const std::string &tag)
         {
             if (tag.find("_Acc") != std::string::npos || tag.find("_PSQ") != std::string::npos || tag.find("_R_") != std::string::npos || tag.ends_with("_R") ||
@@ -1932,18 +1969,18 @@ namespace gatzk::protocol
                     const auto anchor = hidden_weight_column_label(layer, head, column);
                     if (!context.static_commitments.contains(anchor))
                         break;
-                    add_model(anchor, context.domains.in->name);
+                    add_model(anchor, context.domains.in->name, integer_numerator);
                 }
-                add_model(hidden_src_label(layer, head), context.domains.d->name);
-                add_model(hidden_dst_label(layer, head), context.domains.d->name);
+                add_model(hidden_src_label(layer, head), context.domains.d->name, integer_numerator);
+                add_model(hidden_dst_label(layer, head), context.domains.d->name, integer_numerator);
             }
         }
         for (std::size_t head = 0; head < context.model.output_layer.heads.size(); ++head)
         {
             for (std::size_t column = 0; column < context.local.num_classes; ++column)
-                add_model(output_weight_column_label(head, column), context.domains.cat->name);
-            add_model(output_src_label(head), context.domains.c->name);
-            add_model(output_dst_label(head), context.domains.c->name);
+                add_model(output_weight_column_label(head, column), context.domains.cat->name, integer_numerator);
+            add_model(output_src_label(head), context.domains.c->name, integer_numerator);
+            add_model(output_dst_label(head), context.domains.c->name, integer_numerator);
             add_model(output_bias_label(head), context.domains.c->name, true);
             for (const auto &[suffix, domain, visibility] : std::vector<std::tuple<std::string, std::string, PolynomialVisibility>>{
                      {"Table_can", context.domains.c->name, PolynomialVisibility::PrivateWitness},
@@ -1995,6 +2032,8 @@ namespace gatzk::protocol
                 add_canonical_columns(prefix + "_H_prime", width);
                 add_canonical_columns(prefix + "_H_agg_pre", width);
                 add_canonical_columns(prefix + "_H_agg", width);
+                if (integer_numerator)
+                    add_canonical_columns(prefix + "_J", width);
             }
             add_canonical_columns(hidden_layer_concat_label(layer), context.model.hidden_layers[layer].shape.head_count * width);
         }
@@ -2003,10 +2042,12 @@ namespace gatzk::protocol
             add_canonical_columns(output_head_prefix(head) + "_Y_prime", context.local.num_classes);
             add_canonical_columns(output_y_lin_label(head), context.local.num_classes);
             add_canonical_columns(output_y_label(head), context.local.num_classes);
+            if (integer_numerator)
+                add_canonical_columns(output_head_prefix(head) + "_J", context.local.num_classes);
         }
         add_canonical_columns("P_Y_lin", context.local.num_classes);
         add_canonical_columns("P_Y", context.local.num_classes);
-        const auto add_aggregation_binding = [&](const std::string &prefix)
+        const auto add_aggregation_binding = [&](const std::string &prefix, std::size_t width)
         {
             const auto add_private = [&](const std::string &label, const std::string &domain, const std::string &padding, bool enters_quotient = true)
             { add(label, domain, "Pi_bind.Com_agg", "Commitment", padding, PolynomialVisibility::PrivateWitness, true, true, enters_quotient); };
@@ -2015,6 +2056,17 @@ namespace gatzk::protocol
             for (const auto *suffix : {"Src_edge", "Dst_edge", "V"})
                 add_private(prefix + suffix, context.domains.edge->name, "ZeroPad");
             add_private(prefix + "PSQ", context.domains.edge->name, "HoldLastState");
+            if (integer_numerator && !context.config.shared_neighborhood)
+                add_private(prefix + "PSQ_D", context.domains.edge->name, "HoldLastState");
+            if (integer_numerator)
+            {
+                add_private(prefix + "src_R_node", context.domains.n->name, "ZeroTerminalState");
+                add_private(prefix + "src_R_edge", context.domains.edge->name, "ZeroTerminalState");
+                if (!context.config.feature_folding)
+                    for (std::size_t lane = 0; lane < width; ++lane)
+                        add_private(prefix + "Src_edge_Col" + std::to_string(lane), context.domains.edge->name, "ZeroPad");
+                return;
+            }
             for (const auto *role : {"src", "dst"})
             {
                 const auto stem = prefix + role + "_";
@@ -2027,11 +2079,31 @@ namespace gatzk::protocol
                 add_private(stem + "R_edge_shifted", "coef", "FixedDegreeZeroPad", false);
             }
         };
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            for (const auto &label : relation.coefficient_commitments())
+            {
+                add(label, "coef", "Pi_bind.Com_CRPC", "Commitment", "CrpcSemanticSupport", PolynomialVisibility::PrivateWitness, true, true, false);
+                schema.entries.back().blinding_basis = "CoefficientTail";
+            }
+            for (const auto &label : relation.tail_commitments(context.domains.edge->size))
+                add(label, relation.tail_domain, "Pi_bind.Com_CRPC", "Commitment", "CoefficientTailPacked", PolynomialVisibility::PrivateWitness,
+                    true, true, true);
+            for (const auto &domain : relation.basis_domains())
+                add(relation.basis_state(domain), domain, "Pi_bind.Com_CRPC", "Commitment", "ZeroTerminalState", PolynomialVisibility::PrivateWitness,
+                    true, true, true);
+            for (const auto *role : {"/basis-value", "/C13"})
+            {
+                add(relation.label + role, "coef", "Pi_bind.Eval_bind", "MaskedPrivateValue", "NotApplicable", PolynomialVisibility::PrivateWitness,
+                    false, true, false);
+                schema.entries.back().blinding_basis = "DerivedExpression";
+            }
+        }
         for (std::size_t layer = 0; layer < context.model.hidden_layers.size(); ++layer)
             for (std::size_t head = 0; head < context.model.hidden_layers[layer].heads.size(); ++head)
-                add_aggregation_binding(hidden_aggregation_binding_label(layer, head, ""));
+                add_aggregation_binding(hidden_aggregation_binding_label(layer, head, ""), context.model.hidden_layers[layer].shape.head_dim);
         for (std::size_t head = 0; head < context.model.output_layer.heads.size(); ++head)
-            add_aggregation_binding(output_aggregation_binding_label(head, ""));
+            add_aggregation_binding(output_aggregation_binding_label(head, ""), context.local.num_classes);
         const auto add_route_terminal_shift = [&](const std::string &prefix)
         {
             for (const auto *role : {"src", "dst"})
@@ -2706,6 +2778,17 @@ namespace gatzk::protocol
             edge.source_objects.erase(std::unique(edge.source_objects.begin(), edge.source_objects.end()), edge.source_objects.end());
             artifact.observation_dependency_dag.push_back(std::move(edge));
         };
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            const auto coefficients = relation.coefficient_commitments();
+            const std::vector<std::string> basis_coefficients(coefficients.begin(), coefficients.end() - 2);
+            append_dependency({.id = "obs-dep:" + relation.label + "/basis-value", .derived_object = relation.label + "/basis-value",
+                               .source_objects = basis_coefficients, .serialized_observations = {"MaskedPrivateValue@basis-point", "OpeningWitness@basis-point"},
+                               .transcript_stage = "CRPC:gamma_basis,chi", .propagation_rule = "linear-coefficient-fold:shared-tail-coordinates"});
+            append_dependency({.id = "obs-dep:" + relation.label + "/C13", .derived_object = relation.label + "/C13", .source_objects = coefficients,
+                               .serialized_observations = {"MaskedPrivateValue@gamma_CRPC", "OpeningWitness@CRPC-point"},
+                               .transcript_stage = "CRPC:gamma_CRPC,rho_C13", .propagation_rule = "coefficient-values-with-independent-tails"});
+        }
         for (const auto &[derived, sources] : derived_model_binding_dependencies)
         {
             append_dependency(ObservationDependencyEdge{
@@ -2791,6 +2874,18 @@ namespace gatzk::protocol
             artifact.padding_registry.push_back(entry.tag + "|domain=" + entry.domain + "|rule=selector-zero-or-hold-last-as-registered");
             if (entry.visibility == PolynomialVisibility::PrivateWitness)
             {
+                if (entry.owner_block == "Pi_bind.Eval_bind" && entry.blinding_basis == "DerivedExpression")
+                    continue;
+                if (entry.owner_block == "Pi_bind.Com_CRPC" && entry.domain == "coef")
+                {
+                    artifact.observation_ledger.push_back({
+                        .id = "obs:" + entry.tag, .object_or_challenge = entry.tag, .domain = entry.domain,
+                        .transcript_stage = entry.owner_block,
+                        .expression_or_certificate = "C13 masked value and commitment with B8 combination|coefficient-tail-resources=3",
+                        .degree_bound = context.kzg.manifest.degree_bound, .query_bound = 3, .exclusion_degree = 3, .multiplicity = 1,
+                    });
+                    continue;
+                }
                 const bool is_derived_masked_quotient = entry.owner_block == "Com_quot" && entry.tag.rfind("t_", 0) == 0;
                 const bool is_independent_quotient_mask = entry.owner_block == "Com_quot" && entry.tag.rfind("R_t_", 0) == 0;
                 if (is_derived_masked_quotient)
@@ -2865,6 +2960,12 @@ namespace gatzk::protocol
                 auto shift_delta = algebra::FieldElement::zero();
                 std::string certificate =
                     "canonical-rref-prefix:commitment" + std::string(entry.enters_opening ? "+domain-eval(z,z_omega)+point-group-witness(z,z_omega)" : "");
+                if (entry.padding_mode == "ZeroTerminalState")
+                {
+                    includes_first_relation_witness = true;
+                    relation_pivot = algebra::FieldElement::one();
+                    certificate += "+combined-endpoint-witness@1(dependent:sum(states(1))=0,Z_D(1)=0)";
+                }
                 for (const auto &[derived, dependencies] : derived_model_binding_dependencies)
                 {
                     if (std::find(dependencies.begin(), dependencies.end(), entry.tag) == dependencies.end())
@@ -2923,7 +3024,9 @@ namespace gatzk::protocol
                                        "+G_rel-pivot-witness(dependent:Z_D(z_last)=0)";
                     }
                 }
-                const auto q_max = std::max(field_rows, group_rows);
+                const auto q_max = entry.owner_block == "Pi_bind.Com_CRPC" && entry.padding_mode == "ZeroTerminalState"
+                                       ? std::max<std::size_t>(4, std::max(field_rows, group_rows))
+                                       : std::max(field_rows, group_rows);
                 std::size_t bad_crs_degree = 0;
                 certificate += "|field_rows=" + std::to_string(field_rows) + "|group_rows=" + std::to_string(group_rows) +
                                "|qmax=max(field_rows,group_rows)=" + std::to_string(q_max);
@@ -3055,6 +3158,22 @@ namespace gatzk::protocol
         };
 
         const auto d_max = context.kzg.manifest.degree_bound;
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            if (relation.layout.coefficient_capacity() - 1 > d_max)
+                throw std::runtime_error("CRPC coefficient capacity exceeds the registered SRS: " + relation.label);
+            const auto coefficients = relation.coefficient_commitments().size();
+            add_random_identity(relation.label + ":coefficient-support", relation.label + "/gamma_basis", "CRPC:B8",
+                                "masked coefficient polynomial minus semantic support and actual tails", d_max, 1, 1);
+            add_random_identity(relation.label + ":basis-fold", relation.label + "/chi", "CRPC:B8",
+                                "fold coefficient-support errors", coefficients - 3, 1, 1);
+            const auto shifted_degree = checked_add(d_max, checked_add(relation.layout.semantic_length(), relation.layout.correction_length(), relation.label),
+                                                    relation.label);
+            add_random_identity(relation.label + ":product", relation.label + "/gamma_CRPC", "CRPC:C12",
+                                "c-sum(f_j*g_j)-X^m*(Qhat-X^q*r_Q)", std::max(shifted_degree, checked_mul(2, d_max, relation.label)), 1, 1);
+            add_random_identity(relation.label + ":opening-fold", relation.label + "/rho_C13", "CRPC:C13",
+                                "fold fixed actual coefficient evaluations", coefficients - 1, 1, 1);
+        }
         struct QuotientIdentitySpec
         {
             std::string quotient;
@@ -3276,9 +3395,29 @@ namespace gatzk::protocol
                                       std::max<std::size_t>(2, matrix.column_count), std::max<std::size_t>(1, matrix.row_count));
             for (const auto &aggregation : meta.aggregation_relations)
             {
-                add_tuple_compression(aggregation.relation_id + ":coordinate-compression", aggregation.compression_challenge_label,
-                                      "aggregation_binding:compression", std::max<std::size_t>(2, aggregation.column_count),
-                                      std::max<std::size_t>(1, aggregation.row_count));
+                if (util::uses_integer_numerator_layout(context.config.binding_mode))
+                {
+                    if (aggregation.column_count > 1)
+                        add_random_identity(aggregation.relation_id + ":coordinate-compression", aggregation.compression_challenge_label,
+                                            "aggregation_binding:integer_numerator", "sum_j(e_J[j]*xi^j) at a fixed erroneous row",
+                                            aggregation.column_count - 1, 1, 1);
+                    if (context.config.shared_neighborhood)
+                        add_random_identity(aggregation.relation_id + ":denominator-pairing", aggregation.denominator_pairing_challenge(),
+                                            "aggregation_binding:integer_numerator", "e_D+lambda*e_J", 1, 1, 1);
+                    if (context.local.edges.size() > 1)
+                        add_random_identity(aggregation.relation_id + ":public-map-rows", aggregation.mapping_challenge("r"), "aggregation_binding:public_map",
+                                            "sum_k(e_map[k]*r^k) for a fixed erroneous map", context.local.edges.size() - 1, 0, 1);
+                    const auto map_count = integer_aggregation_maps(context, aggregation).size();
+                    add_random_identity(aggregation.relation_id + ":public-map-batch", aggregation.mapping_challenge("chi"), "aggregation_binding:public_map",
+                                        "sum_j(e_map_j(r)*chi^j)", map_count - 1, 1, 1);
+                    continue;
+                }
+                else
+                {
+                    add_tuple_compression(aggregation.relation_id + ":coordinate-compression", aggregation.compression_challenge_label,
+                                          "aggregation_binding:compression", std::max<std::size_t>(2, aggregation.column_count),
+                                          std::max<std::size_t>(1, aggregation.row_count));
+                }
                 for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                 {
                     add_tuple_compression(route->relation_id, route->eta_challenge_label, "aggregation_binding:eta", 2,

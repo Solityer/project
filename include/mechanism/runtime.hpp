@@ -23,6 +23,9 @@ namespace gatzk::mechanism
         Control,
         IntegerShared,
         IntegerSeparate,
+        IntegerSharedUnfolded,
+        IntegerCoordinateLogUp,
+        IntegerTupleLogUp,
     };
 
     enum class Backend
@@ -122,6 +125,8 @@ namespace gatzk::mechanism
         std::filesystem::path proof_out;
         std::filesystem::path statement_out;
         std::filesystem::path result_json;
+        std::filesystem::path operand_masks_in;
+        std::filesystem::path operand_masks_out;
     };
 
     struct VerifyOptions

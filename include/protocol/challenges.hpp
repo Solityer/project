@@ -36,6 +36,6 @@ namespace gatzk::protocol
     std::map<std::string, algebra::FieldElement> replay_challenges(const ProtocolContext &context,
                                                                    const std::unordered_map<std::string, crypto::Commitment> &dynamic_commitments,
                                                                    const std::unordered_map<std::string, crypto::Commitment> &quotient_commitments,
-                                                                   const PublicMetadata *proof_metadata = nullptr);
+                                                                   const PublicMetadata *proof_metadata = nullptr, const PiBindProof *binding = nullptr);
 
 }

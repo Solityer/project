@@ -427,6 +427,21 @@ namespace gatzk::protocol
         return crypto::KZG::commit_owned_batch(std::move(states), key);
     }
 
+    std::vector<std::vector<FieldElement>> crpc_basis_tail_weights(const CrpcLayout &layout, const FieldElement &gamma,
+                                                                const FieldElement &chi, std::size_t block_capacity)
+    {
+        if (gamma.is_zero() || chi.is_zero() || block_capacity == 0)
+            throw std::invalid_argument("invalid CRPC tail weight layout or challenge");
+        std::vector<std::vector<FieldElement>> result;
+        visit_basis_tail_weights(layout, gamma, chi, [&](std::size_t, std::size_t, const FieldElement &weight)
+        {
+            if (result.empty() || result.back().size() == block_capacity)
+                result.emplace_back();
+            result.back().push_back(weight);
+        });
+        return result;
+    }
+
     ReverseSumResidual evaluate_crpc_basis_residual(const CrpcLayout &layout, const CrpcBasisSourceDomains &domains,
                                                    const algebra::RootOfUnityDomain &domain, const FieldElement &gamma,
                                                    const FieldElement &chi, const FieldElement &point, const FieldElement &state,
@@ -509,25 +524,7 @@ namespace gatzk::protocol
     crypto::Commitment crpc_basis_endpoint(std::span<const crypto::Commitment> states, const FieldElement &basis_value,
                                           const crypto::G1Point &generator, const std::string &label, bool prover_material)
     {
-        if (states.empty() || label.empty()) throw std::invalid_argument("CRPC basis endpoint has no registered states");
-        auto point = crypto::g1_neg(crypto::g1_mul(generator, basis_value));
-        std::vector<FieldElement> coefficients;
-        if (prover_material) coefficients.push_back(FieldElement::zero() - basis_value);
-        for (const auto &state : states)
-        {
-            point = crypto::g1_add(point, state.point);
-            if (!prover_material) continue;
-            const auto &poly = state.opening_polynomial;
-            if (!poly || !poly->domain || poly->basis != algebra::PolynomialBasis::Evaluation || !poly->is_zero_domain_blinded())
-                throw std::invalid_argument("CRPC basis endpoint is missing masked state opening material");
-            const auto length = checked_add(poly->domain->size, poly->zero_domain_blinder.size());
-            const auto material = algebra::materialize_blinded_coefficients(*poly, length - 1);
-            if (coefficients.size() < length) coefficients.resize(length);
-            for (std::size_t i = 0; i < length; ++i) coefficients[i] += material[i];
-        }
-        if (!prover_material) return {label, point, nullptr};
-        // One is inside every working domain; coefficient form avoids domain-point division in KZG.
-        return {label, point, std::make_shared<Polynomial>(Polynomial::from_coefficients(label, std::move(coefficients)))};
+        return reverse_sum_endpoint(states, basis_value, generator, label, prover_material);
     }
 
     crypto::Commitment crpc_basis_commitment(const CrpcLayout &layout, std::span<const crypto::Commitment> commitments,
@@ -562,6 +559,13 @@ namespace gatzk::protocol
         }
         return {label, fold_commitments(witness.commitments, rho),
                 std::make_shared<Polynomial>(Polynomial::from_coefficients(label, std::move(coefficients)))};
+    }
+
+    crypto::Commitment fold_crpc_commitments(std::span<const crypto::Commitment> commitments, const FieldElement &rho, const std::string &label)
+    {
+        if (commitments.empty() || rho.is_zero() || label.empty())
+            throw std::invalid_argument("CRPC opening has no registered commitments or batching challenge");
+        return {label, fold_commitments(commitments, rho), nullptr};
     }
 
     bool verify_crpc_opening(const CrpcLayout &layout, const std::vector<crypto::Commitment> &commitments, const FieldElement &gamma,

@@ -104,6 +104,7 @@ namespace gatzk::protocol
         SignedDivisionEvaluationConstants average_division;
 
         std::vector<BindingRelationMeta> binding_metadata;
+        std::vector<CrpcBasisDomainConstraint> crpc_basis;
         std::vector<std::vector<HiddenHeadEvaluationConstants>> hidden_head_constants;
         std::vector<OutputHeadEvaluationConstants> output_heads;
     };
@@ -134,6 +135,7 @@ namespace gatzk::protocol
         algebra::FieldElement alpha_quot;
 
         std::vector<BindingRelationMeta> binding_metadata;
+        std::vector<CrpcBasisDomainConstraint> crpc_basis;
         std::vector<MatrixFoldPlan> matrix_fold_plans;
         std::vector<FlatMatrixPlan> flat_matrix_plans;
         std::vector<BroadcastFlatPlan> broadcast_flat_plans;
@@ -144,6 +146,21 @@ namespace gatzk::protocol
 
         using algebra::FieldElement;
         using Clock = std::chrono::steady_clock;
+
+        template <typename Scalar, typename Accumulator, typename Eval>
+        void add_crpc_basis_constraints(std::span<const CrpcBasisDomainConstraint> constraints, Accumulator &acc, const Scalar &last,
+                                        const Eval &eval, const FieldElement &z, const FieldElement &next)
+        {
+            for (const auto &constraint : constraints)
+            {
+                auto contribution = Scalar(FieldElement::zero());
+                for (const auto &term : constraint.terms)
+                    contribution += term.scale * eval(term.weights, z) * eval(term.object, z);
+                const auto current = eval(constraint.state, z);
+                acc.add(last * current);
+                acc.add((Scalar(FieldElement::one()) - last) * (current - eval(constraint.state, next) - contribution));
+            }
+        }
 
         double elapsed_ms(const Clock::time_point &start, const Clock::time_point &end)
         {
@@ -343,7 +360,7 @@ namespace gatzk::protocol
             if (const auto suffix = output_head_suffix(label); suffix.has_value())
             {
                 const auto &name = *suffix;
-                if (name == "Y_prime")
+                if (name == "Y_prime" || name == "J")
                     return std::string("coef");
                 if (name == "ScoreMask_src" || name == "ScoreMask_dst")
                     return std::string("N");
@@ -396,7 +413,7 @@ namespace gatzk::protocol
                     if (name.ends_with("_Table") || name.ends_with("_m") || name.ends_with("_J_node") || name.ends_with("_R_node"))
                         return std::string("N");
                 }
-                if (name == "H_prime" || name == "H_agg_pre" || name == "H_agg")
+                if (name == "H_prime" || name == "H_agg_pre" || name == "H_agg" || name == "J")
                     return std::string("coef");
                 if (name == "ScoreMask_src" || name == "ScoreMask_dst")
                     return std::string("N");
@@ -1120,6 +1137,8 @@ namespace gatzk::protocol
         plan->y_out = challenges.at("y_out");
 
         plan->binding_metadata = build_binding_relation_metadata(context);
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            plan->crpc_basis = std::move(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.edge->name]);
         plan->hidden_head_constants.resize(context.model.hidden_layers.size());
         for (std::size_t layer_index = 0; layer_index < context.model.hidden_layers.size(); ++layer_index)
         {
@@ -1376,9 +1395,13 @@ namespace gatzk::protocol
             {
                 auto &node_labels = labels_by_domain[relation.node_domain];
 
-                node_labels.push_back(relation.source_node_object);
-
-                node_labels.push_back(relation.target_node_object);
+                for (auto object : relation.node_opening_objects())
+                    node_labels.push_back(std::move(object));
+                auto &relation_edge_labels = labels_by_domain[relation.edge_domain];
+                for (auto object : relation.edge_opening_objects())
+                    relation_edge_labels.push_back(std::move(object));
+                if (relation.uses_public_mapping())
+                    continue;
 
                 for (const auto *route : {&relation.source_route, &relation.target_route})
                 {
@@ -1387,13 +1410,6 @@ namespace gatzk::protocol
                     node_labels.push_back(route->node_inverse_object);
 
                     node_labels.push_back(route->node_accumulator_object);
-                }
-
-                auto &relation_edge_labels = labels_by_domain[relation.edge_domain];
-
-                for (const auto *object : {&relation.source_edge_object, &relation.target_edge_object, &relation.product_object, &relation.psq_object})
-                {
-                    relation_edge_labels.push_back(*object);
                 }
 
                 for (const auto *route : {&relation.source_route, &relation.target_route})
@@ -1407,6 +1423,17 @@ namespace gatzk::protocol
             }
         }
 
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            auto &right = labels_by_domain[relation.right_domain];
+            for (const auto &object : relation.right_objects)
+                if (std::find(right.begin(), right.end(), object) == right.end())
+                    right.push_back(object);
+            for (auto object : relation.tail_commitments(context.domains.edge->size))
+                labels_by_domain[relation.tail_domain].push_back(std::move(object));
+            for (const auto &domain : relation.basis_domains())
+                labels_by_domain[domain].push_back(relation.basis_state(domain));
+        }
         return labels_by_domain;
     }
 
@@ -1839,7 +1866,8 @@ namespace gatzk::protocol
                                                 planned != nullptr ? planned->division_selector : hidden_q_nd_h_selector_label(layer_index),
                                                 planned != nullptr ? &planned->division : nullptr);
                 const auto q_div = eval_z(planned != nullptr ? planned->division_selector : hidden_q_nd_h_selector_label(layer_index));
-                acc.add(q_div * (h_agg_num_flat_z - sum_flat_z * h_agg_pre_flat_z));
+                if (!util::uses_integer_numerator_layout(context.config.binding_mode))
+                    acc.add(q_div * (h_agg_num_flat_z - sum_flat_z * h_agg_pre_flat_z));
                 acc.add(q_div * (z_head("Div_X") - aggregate_pre_scale * h_agg_num_flat_z));
                 acc.add(q_div * (z_head("Div_D") - h_prime_scale * sum_flat_z));
                 acc.add(q_div * (z_head("Div_Y") - h_elu_in_flat_z));
@@ -1981,7 +2009,8 @@ namespace gatzk::protocol
             const auto &scales = context.config.quantization;
             const auto output_pre_scale = FieldElement(scales.s_out_pre);
             const auto output_y_prime_scale = FieldElement(scales.s_y_prime.at(head_index));
-            acc.add(q_div * (y_agg_num_flat - sum_flat * y_pre_field_flat));
+            if (!util::uses_integer_numerator_layout(context.config.binding_mode))
+                acc.add(q_div * (y_agg_num_flat - sum_flat * y_pre_field_flat));
             acc.add(q_div * (z_out("Div_X") - output_pre_scale * y_agg_num_flat));
             acc.add(q_div * (z_out("Div_D") - output_y_prime_scale * sum_flat));
             acc.add(q_div * (y_pre_flat - z_out("Div_Y")));
@@ -2081,12 +2110,60 @@ namespace gatzk::protocol
                 const auto psq = eval_z(relation.psq_object);
                 const auto psq_next = eval_omega(relation.psq_object);
                 acc.add(q_edge * (product - eval_z(relation.alpha_object) * source_edge));
-                acc.add(first * (psq - q_edge * product));
-                acc.add(not_last * psq_step(psq_next, psq, product_next, q_edge_next, q_new_next));
-                acc.add(q_end * (psq - target_edge));
+                const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
+                if (integer_numerator && context.config.shared_neighborhood)
+                {
+                    const auto lambda = challenges.at(relation.denominator_pairing_challenge());
+                    const auto term = eval_z(relation.alpha_object) + lambda * product;
+                    const auto term_next = eval_omega(relation.alpha_object) + lambda * product_next;
+                    const auto target = eval_z(binding.source_objects.front() + "_Sum_edge") + lambda * target_edge;
+                    acc.add(first * (psq - q_edge * term));
+                    acc.add(not_last * psq_step(psq_next, psq, term_next, q_edge_next, q_new_next));
+                    acc.add(q_end * (psq - target));
+                }
+                else
+                {
+                    acc.add(first * (psq - q_edge * product));
+                    acc.add(not_last * psq_step(psq_next, psq, product_next, q_edge_next, q_new_next));
+                    acc.add(q_end * (psq - target_edge));
+                    if (integer_numerator)
+                    {
+                        const auto denominator_psq = relation.denominator_psq_object();
+                        const auto denominator = eval_z(denominator_psq);
+                        const auto denominator_next = eval_omega(denominator_psq);
+                        acc.add(first * (denominator - q_edge * eval_z(relation.alpha_object)));
+                        acc.add(not_last * psq_step(denominator_next, denominator, eval_omega(relation.alpha_object), q_edge_next, q_new_next));
+                        acc.add(q_end * (denominator - eval_z(binding.source_objects.front() + "_Sum_edge")));
+                    }
+                }
                 acc.add(zero_on_unselected(q_edge, source_edge));
                 acc.add(zero_on_unselected(q_edge, target_edge));
                 acc.add(zero_on_unselected(q_edge, product));
+                if (relation.uses_public_mapping())
+                {
+                    if (!context.config.feature_folding)
+                    {
+                        auto folded = Scalar(FieldElement::zero());
+                        auto power = FieldElement::one();
+                        const auto xi = challenges.at(relation.compression_challenge_label);
+                        for (std::size_t lane = 0; lane < relation.column_count; ++lane)
+                        {
+                            const auto column = eval_z(relation.projection_edge_column(lane));
+                            folded += power * column;
+                            power *= xi;
+                            acc.add(zero_on_unselected(q_edge, column));
+                        }
+                        acc.add(q_edge * (source_edge - folded));
+                    }
+                    auto contribution = Scalar(FieldElement::zero());
+                    for (const auto &map : integer_aggregation_maps(context, relation))
+                        contribution += eval_z(map.edge_weight()) * eval_z(map.edge_object);
+                    const auto &state = relation.source_route.edge_accumulator_object;
+                    const auto current = eval_z(state);
+                    acc.add(last * current);
+                    acc.add(not_last * (current - eval_omega(state) - contribution));
+                    continue;
+                }
                 for (const auto *route : {&relation.source_route, &relation.target_route})
                 {
                     const auto beta = challenges.at(route->beta_challenge_label);
@@ -2151,6 +2228,11 @@ namespace gatzk::protocol
             acc.add(q_avg * (eval_z("P_avg_Div_D") - FieldElement(context.model.output_layer.heads.size())));
             add_coefficient_basis_binding("P_avg_Bind_", "P_Q_div_avg", "P_avg_Div_Y", external_evaluations.at("mu_out"));
         }
+
+        if (evaluation_plan != nullptr)
+            add_crpc_basis_constraints(evaluation_plan->crpc_basis, acc, last, eval, z, omega_z);
+        else if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            add_crpc_basis_constraints(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.edge->name], acc, last, eval, z, omega_z);
 
         if (return_numerator && acc.first_nonzero_term().has_value())
         {
@@ -2249,6 +2331,8 @@ namespace gatzk::protocol
         plan->alpha_quot = challenges.at("alpha_quot");
 
         plan->binding_metadata = build_binding_relation_metadata(context);
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            plan->crpc_basis = std::move(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.n->name]);
 
         for (const auto &binding : plan->binding_metadata)
         {
@@ -2595,6 +2679,18 @@ namespace gatzk::protocol
 
                 acc.add(zero_on_unselected(q_n, eval(relation.target_node_object, z)));
 
+                if (relation.uses_public_mapping())
+                {
+                    auto contribution = FieldElement::zero();
+                    for (const auto &map : integer_aggregation_maps(context, relation))
+                        contribution += eval(map.node_weight(), z) * eval(map.node_object, z);
+                    const auto &state = relation.source_route.node_accumulator_object;
+                    const auto residual = reverse_sum_residual(last, eval(state, z), eval(state, omega_z), contribution);
+                    acc.add(residual.terminal);
+                    acc.add(residual.step);
+                    continue;
+                }
+
                 for (const auto *route : {
                          &relation.source_route,
                          &relation.target_route,
@@ -2886,6 +2982,7 @@ namespace gatzk::protocol
             acc.add(not_last * (FieldElement::one() - q_n) * (next - current));
         }
 
+        add_crpc_basis_constraints(plan.crpc_basis, acc, last, eval, z, omega_z);
         const auto numerator = acc.value();
 
         if (boundary.zero_inverse.has_value())
@@ -2951,6 +3048,9 @@ namespace gatzk::protocol
             acc.add(not_last * (FieldElement::one() - selector) * (next - current));
         }
 
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            add_crpc_basis_constraints(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.in->name],
+                                       acc, last, eval, z, omega_z);
         if (return_numerator && acc.first_nonzero_term().has_value())
         {
             if (first_nonzero_term != nullptr)
@@ -3055,6 +3155,9 @@ namespace gatzk::protocol
 
             acc.add(not_last * (FieldElement::one() - selector) * (next - current));
         }
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            add_crpc_basis_constraints(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.d->name],
+                                       acc, last, eval, z, omega_z);
         if (return_numerator && acc.first_nonzero_term().has_value())
         {
             if (first_nonzero_term != nullptr)
@@ -3134,6 +3237,9 @@ namespace gatzk::protocol
 
             acc.add(not_last * (FieldElement::one() - selector) * (next - current));
         }
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            add_crpc_basis_constraints(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.cat->name],
+                                       acc, last, eval, z, omega_z);
         return acc.value() / zero_eval;
     }
 
@@ -3225,6 +3331,9 @@ namespace gatzk::protocol
             acc.add(not_last * (FieldElement::one() - selector) * (next - current));
         }
 
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            add_crpc_basis_constraints(build_crpc_basis_plan(context, challenges, false).constraints[context.domains.c->name],
+                                       acc, last, eval, z, omega_z);
         return acc.value() / zero_eval;
     }
 

@@ -1213,6 +1213,11 @@ namespace gatzk::protocol
             append("output_mode", config.output_mode);
             append("opening_mode", config.opening_mode);
             append("binding_mode", config.binding_mode);
+            if (util::uses_integer_numerator_layout(config.binding_mode))
+            {
+                append("feature_folding", std::to_string(config.feature_folding));
+                append("shared_neighborhood", std::to_string(config.shared_neighborhood));
+            }
             append("proof_task", config.proof_task);
             append("security_profile_id", config.security_profile_id);
             append_u64("num_classes", config.num_classes);
@@ -10503,7 +10508,8 @@ namespace gatzk::protocol
             {
                 for (const auto &suffix : suffixes)
                 {
-                    append_label(prefix + suffix);
+                    if (!util::uses_integer_numerator_layout(context.config.binding_mode) || !legacy_neighborhood_object(suffix))
+                        append_label(prefix + suffix);
                 }
             };
 
@@ -11535,7 +11541,7 @@ namespace gatzk::protocol
 
         auto stage_start = Clock::now();
         progress_note("prove:quotient:start");
-        const auto pre_quotient_challenges = replay_challenges(context, trace.commitments, {}, &trace.public_metadata);
+        const auto pre_quotient_challenges = replay_challenges(context, trace.commitments, {}, &trace.public_metadata, trace.pi_bind.get());
         std::shared_ptr<const ProofEvaluationBackendRegistry> backend_registry;
         if (route2.packed_fft_backend)
         {
@@ -11692,7 +11698,7 @@ namespace gatzk::protocol
             algebra::release_cuda_ntt_workspace();
             crypto::release_cuda_g1_msm_execution_workspace();
         }
-        const auto challenges = replay_challenges(context, trace.commitments, quotient_commitments, &trace.public_metadata);
+        const auto challenges = replay_challenges(context, trace.commitments, quotient_commitments, &trace.public_metadata, trace.pi_bind.get());
         if (metrics != nullptr)
         {
             metrics->quotient_build_ms += elapsed_ms(stage_start, Clock::now());
@@ -12036,25 +12042,18 @@ namespace gatzk::protocol
         {
             for (const auto &relation : subproof.relation_meta.aggregation_relations)
             {
-                std::vector<std::string> node_objects = {
-                    relation.source_node_object,
-                    relation.target_node_object,
-                };
-                std::vector<std::string> edge_objects = {
-                    relation.source_edge_object,
-                    relation.target_edge_object,
-                    relation.product_object,
-                    relation.psq_object,
-                };
-                for (const auto *route : {&relation.source_route, &relation.target_route})
-                {
-                    node_objects.push_back(route->table_object);
-                    node_objects.push_back(route->node_inverse_object);
-                    node_objects.push_back(route->node_accumulator_object);
-                    edge_objects.push_back(route->query_object);
-                    edge_objects.push_back(route->edge_inverse_object);
-                    edge_objects.push_back(route->edge_accumulator_object);
-                }
+                auto node_objects = relation.node_opening_objects();
+                auto edge_objects = relation.edge_opening_objects();
+                if (!relation.uses_public_mapping())
+                    for (const auto *route : {&relation.source_route, &relation.target_route})
+                    {
+                        node_objects.push_back(route->table_object);
+                        node_objects.push_back(route->node_inverse_object);
+                        node_objects.push_back(route->node_accumulator_object);
+                        edge_objects.push_back(route->query_object);
+                        edge_objects.push_back(route->edge_inverse_object);
+                        edge_objects.push_back(route->edge_accumulator_object);
+                    }
                 append_binding_domain_values(subproof, relation.node_domain, node_objects);
                 append_binding_domain_values(subproof, relation.edge_domain, edge_objects);
             }
@@ -12109,6 +12108,12 @@ namespace gatzk::protocol
             }
             for (const auto &relation : subproof.relation_meta.aggregation_relations)
             {
+                if (relation.uses_public_mapping())
+                {
+                    external_commitments.push_back({trace.commitments.at(relation.mapping_endpoint_object()), FieldElement::zero()});
+                    external_points.push_back(FieldElement::one());
+                    continue;
+                }
                 for (const auto *route : {&relation.source_route, &relation.target_route})
                 {
                     const auto evaluation_id = route->shifted_accumulator_object + ":u_rel";
@@ -12198,6 +12203,29 @@ namespace gatzk::protocol
             }
             external_commitments.push_back({trace.commitments.at(output_bias_basis_label(head_index, "relation_virtual")), FieldElement::zero()});
             external_points.push_back(gamma);
+        }
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            const auto owner = std::find_if(proof.pi_bind.subproofs.begin(), proof.pi_bind.subproofs.end(), [&](const BindingSubproof &subproof)
+            { return subproof.relation_meta.relation_id == relation.owner_relation_id; });
+            if (owner == proof.pi_bind.subproofs.end())
+                throw std::runtime_error("CRPC opening has no registered owner: " + relation.label);
+            const auto values = [&](const std::string &label) -> const std::vector<FieldElement> &
+            {
+                const auto found = std::find_if(owner->evaluations.begin(), owner->evaluations.end(), [&](const BindingEvaluation &evaluation)
+                { return evaluation.object_id == label; });
+                if (found == owner->evaluations.end())
+                    throw std::runtime_error("CRPC opening value is missing: " + label);
+                return found->values;
+            };
+            const auto basis = relation.label + "/basis-value";
+            const auto product = relation.label + "/C13";
+            external_commitments.push_back({trace.commitments.at(basis), values(basis).front()});
+            external_points.push_back(challenges.at(relation.label + "/gamma_basis"));
+            external_commitments.push_back({trace.commitments.at(product), algebra::horner(values(product), challenges.at(relation.label + "/rho_C13"))});
+            external_points.push_back(challenges.at(relation.label + "/gamma_CRPC"));
+            external_commitments.push_back({trace.commitments.at(relation.label + "/endpoint"), FieldElement::zero()});
+            external_points.push_back(FieldElement::one());
         }
         const auto output_binding = derive_public_output_challenges(proof.public_metadata, trace.commitments.at("P_Y"), proof.public_logits,
                                                                     context.local.num_nodes, context.local.num_classes);

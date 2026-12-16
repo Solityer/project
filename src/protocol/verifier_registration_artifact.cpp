@@ -512,6 +512,11 @@ namespace gatzk::protocol
                               append_size(out, profile.head_dim);
                           });
             append_size_vector(out, config.d_in_profile);
+            if (util::uses_integer_numerator_layout(config.binding_mode))
+            {
+                append_bool(out, config.feature_folding);
+                append_bool(out, config.shared_neighborhood);
+            }
         }
 
         std::vector<std::uint64_t> read_u64_vector(Reader &reader)
@@ -579,6 +584,15 @@ namespace gatzk::protocol
                 reader, kMaxVectorEntries, [](Reader &inner)
                 { return util::HiddenLayerProfile{.head_count = inner.size("hidden-profile.head-count"), .head_dim = inner.size("hidden-profile.head-dim")}; });
             config.d_in_profile = read_size_vector(reader);
+            if (util::uses_integer_numerator_layout(config.binding_mode))
+            {
+                const auto folding = reader.u8("config.feature_folding");
+                const auto shared = reader.u8("config.shared_neighborhood");
+                if (folding > 1 || shared > 1)
+                    throw std::runtime_error("non-canonical verifier registration layout control");
+                config.feature_folding = folding != 0;
+                config.shared_neighborhood = shared != 0;
+            }
             if (!reader.empty())
                 throw std::runtime_error("unknown verifier registration config extension");
             return config;

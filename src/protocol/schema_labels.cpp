@@ -75,6 +75,62 @@ namespace gatzk::protocol
         return matrix_object + "_CanCol" + std::to_string(column_index);
     }
 
+    bool legacy_neighborhood_object(std::string_view suffix)
+    {
+        constexpr std::array<std::string_view, 18> objects{"alpha", "H_agg_pre_star_edge", "widehat_v_pre_star", "widehat_y_star",
+            "PSQ", "w_psq", "w", "T_psq", "T_psq_edge", "T", "T_edge", "Table_t", "Query_t", "m_t", "J_t_node", "J_t_edge", "R_t_node", "R_t"};
+        return std::find(objects.begin(), objects.end(), suffix) != objects.end();
+    }
+
+    std::vector<IntegerAggregationMap> integer_aggregation_maps(const ProtocolContext &context, const AggregationRelationMeta &relation)
+    {
+        std::vector<IntegerAggregationMap> maps;
+        if (context.config.feature_folding)
+            maps.push_back({relation.source_node_object, relation.source_edge_object, true});
+        else
+            for (std::size_t lane = 0; lane < relation.column_count; ++lane)
+                maps.push_back({canonical_matrix_column_label(relation.source_matrix_object, lane), relation.projection_edge_column(lane), true});
+        const auto head = relation.alpha_object.substr(0, relation.alpha_object.size() - 2);
+        maps.push_back({relation.target_node_object, relation.target_edge_object, false});
+        maps.push_back({head + "_E_src", head + "_E_src_edge", true});
+        for (const auto *suffix : {"_E_dst", "_M", "_Sum"})
+            maps.push_back({head + suffix, head + suffix + "_edge", false});
+        return maps;
+    }
+
+    std::vector<algebra::Polynomial> integer_aggregation_map_weights(const ProtocolContext &context, const AggregationRelationMeta &relation,
+                                                                   const algebra::FieldElement &r, const algebra::FieldElement &chi)
+    {
+        const auto maps = integer_aggregation_maps(context, relation);
+        std::vector<FixedMappingRow> sources, targets;
+        sources.reserve(context.local.edges.size());
+        targets.reserve(context.local.edges.size());
+        for (std::size_t row = 0; row < context.local.edges.size(); ++row)
+        {
+            const auto &edge = context.local.edges[row];
+            sources.push_back({row, edge.src});
+            targets.push_back({row, edge.dst});
+        }
+        std::vector<std::size_t> capacities;
+        std::vector<FixedMapping> relations;
+        for (const auto &map : maps)
+        {
+            const auto column = capacities.size();
+            capacities.push_back(context.domains.n->size);
+            capacities.push_back(context.domains.edge->size);
+            relations.push_back({column + 1, column, map.source_index ? sources : targets});
+        }
+        auto weights = fixed_mapping_weights(capacities, relations, r, chi);
+        std::vector<algebra::Polynomial> polynomials;
+        polynomials.reserve(weights.size());
+        for (std::size_t i = 0; i < maps.size(); ++i)
+        {
+            polynomials.push_back(algebra::Polynomial::from_evaluations(maps[i].node_weight(), std::move(weights[2 * i]), context.domains.n));
+            polynomials.push_back(algebra::Polynomial::from_evaluations(maps[i].edge_weight(), std::move(weights[2 * i + 1]), context.domains.edge));
+        }
+        return polynomials;
+    }
+
     std::vector<std::string> CrpcRelationSpec::coefficient_commitments() const
     {
         std::vector<std::string> labels;
@@ -111,8 +167,105 @@ namespace gatzk::protocol
         return {domains.begin(), domains.end()};
     }
 
+    std::vector<std::string> CrpcRelationSpec::commitment_order(std::size_t domain_size) const
+    {
+        auto order = coefficient_commitments();
+        for (auto tail : tail_commitments(domain_size))
+            order.push_back(std::move(tail));
+        for (const auto &domain : basis_domains())
+            order.push_back(basis_state(domain));
+        return order;
+    }
+
+    CrpcProofInventory crpc_proof_inventory(const ProtocolContext &context, std::string_view owner,
+                                            const std::map<std::string, algebra::FieldElement> &challenges)
+    {
+        CrpcProofInventory inventory;
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            if (relation.owner_relation_id != owner)
+                continue;
+            for (auto object : relation.commitment_order(context.domains.edge->size))
+                inventory.commitments.push_back(std::move(object));
+            inventory.evaluations.push_back({relation.label + "/basis-value", "CRPC", 1, PayloadValueKind::MaskedPrivateValue});
+            inventory.evaluations.push_back({relation.label + "/C13", "CRPC", relation.coefficient_commitments().size(), PayloadValueKind::MaskedPrivateValue});
+            for (const auto &point : {challenges.at(relation.label + "/gamma_basis"), challenges.at(relation.label + "/gamma_CRPC"), algebra::FieldElement::one()})
+            {
+                auto reference = opening_group_reference(context, challenges, point);
+                if (std::find(inventory.opening_references.begin(), inventory.opening_references.end(), reference) == inventory.opening_references.end())
+                    inventory.opening_references.push_back(std::move(reference));
+            }
+        }
+        return inventory;
+    }
+
+    CrpcBasisPlan build_crpc_basis_plan(const ProtocolContext &context, const std::map<std::string, algebra::FieldElement> &challenges,
+                                        bool materialize_weights)
+    {
+        using algebra::FieldElement;
+        CrpcBasisPlan plan;
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            const auto gamma = challenges.at(relation.label + "/gamma_basis");
+            const auto chi = challenges.at(relation.label + "/chi");
+            const auto n_weights = relation.label + "/row-weights";
+            const auto r_weights = relation.label + "/shared-weights";
+            const auto tail_labels = relation.tail_commitments(context.domains.edge->size);
+            std::map<std::string, std::vector<CrpcBasisTerm>> terms;
+            const auto append = [&](const std::string &domain, const std::vector<std::string> &objects, const std::string &weights,
+                                    FieldElement scale, const FieldElement &step)
+            {
+                for (const auto &object : objects)
+                {
+                    terms[domain].push_back({object, weights, scale});
+                    scale *= step;
+                }
+            };
+            const auto right_start = chi.pow(relation.left_objects.size());
+            append(relation.left_domain, relation.left_objects, n_weights, FieldElement::one(), chi);
+            append(relation.right_domain, relation.right_objects, r_weights, right_start, gamma);
+            append(relation.output_domain, relation.output_objects, n_weights, right_start * chi.pow(relation.layout.inner), gamma);
+            for (const auto &label : tail_labels)
+                terms[relation.tail_domain].push_back({label, label + "/weights", FieldElement::one()});
+            for (auto &[domain, objects] : terms)
+                plan.constraints[domain].push_back({relation.basis_state(domain), std::move(objects)});
+            if (!materialize_weights)
+                continue;
+
+            const auto right_domain = [&]()
+            {
+                for (const auto &domain : {context.domains.in, context.domains.d, context.domains.cat, context.domains.c})
+                    if (relation.right_domain == domain->name)
+                        return domain;
+                throw std::runtime_error("unregistered CRPC shared dimension domain");
+            }();
+            const auto powers = [&](const std::string &label, std::size_t active, const FieldElement &ratio, const auto &domain)
+            {
+                std::vector<FieldElement> values;
+                values.reserve(active);
+                auto power = FieldElement::one();
+                for (std::size_t row = 0; row < active; ++row)
+                {
+                    values.push_back(power);
+                    power *= ratio;
+                }
+                plan.weights.push_back(algebra::Polynomial::from_evaluations(label, std::move(values), domain));
+            };
+            powers(n_weights, relation.layout.rows, gamma.pow(relation.layout.columns), context.domains.n);
+            powers(r_weights, relation.layout.inner, chi, right_domain);
+            auto tails = crpc_basis_tail_weights(relation.layout, gamma, chi, context.domains.edge->size - 1);
+            if (tails.size() != tail_labels.size())
+                throw std::runtime_error("CRPC basis tail weight count does not match the registered packing");
+            for (std::size_t i = 0; i < tails.size(); ++i)
+                plan.weights.push_back(algebra::Polynomial::from_evaluations(tail_labels[i] + "/weights", std::move(tails[i]), context.domains.edge));
+        }
+        return plan;
+    }
+
     std::vector<CrpcRelationSpec> integer_crpc_relations(const ProtocolContext &context)
     {
+        if (!util::uses_integer_numerator_layout(context.config.binding_mode))
+            return {};
         const auto rows = context.local.num_nodes;
         const auto &node_domain = context.domains.n->name;
         const auto &tail_domain = context.domains.edge->name;
@@ -125,7 +278,7 @@ namespace gatzk::protocol
                 labels.push_back(canonical_matrix_column_label(matrix, column));
             return labels;
         };
-        const auto append_head = [&](const std::string &head, const std::string &input, const std::string &projection,
+        const auto append_head = [&](const std::string &head, const std::string &owner, const std::string &input, const std::string &projection,
                                      std::size_t input_width, std::size_t width, const std::string &weights_domain,
                                      const std::string &scores_domain, std::vector<std::string> weights,
                                      const std::string &source_weights, const std::string &target_weights)
@@ -136,16 +289,16 @@ namespace gatzk::protocol
             const auto projection_columns = columns(projection, width);
             const bool public_input = input.empty();
             relations.push_back(CrpcRelationSpec{
-                prefix + "projection", {rows, input_width, width, public_input, public_input ? 0 : coefficient_tail,
+                prefix + "projection", owner, {rows, input_width, width, public_input, public_input ? 0 : coefficient_tail,
                                           coefficient_tail, coefficient_tail, coefficient_tail},
                 public_input ? std::vector<std::string>{} : columns(input, input_width), std::move(weights), projection_columns,
                 node_domain, weights_domain, node_domain, tail_domain});
             relations.push_back(CrpcRelationSpec{
-                prefix + "source_score", {rows, width, 1, false, coefficient_tail, coefficient_tail, coefficient_tail, coefficient_tail},
+                prefix + "source_score", owner, {rows, width, 1, false, coefficient_tail, coefficient_tail, coefficient_tail, coefficient_tail},
                 projection_columns, {model_proof_local_label(source_weights)}, {head + "_E_src"},
                 node_domain, scores_domain, node_domain, tail_domain});
             relations.push_back(CrpcRelationSpec{
-                prefix + "target_score", {rows, width, 1, false, coefficient_tail, coefficient_tail, coefficient_tail, coefficient_tail},
+                prefix + "target_score", owner, {rows, width, 1, false, coefficient_tail, coefficient_tail, coefficient_tail, coefficient_tail},
                 projection_columns, {model_proof_local_label(target_weights)}, {head + "_E_dst"},
                 node_domain, scores_domain, node_domain, tail_domain});
         };
@@ -160,7 +313,8 @@ namespace gatzk::protocol
                 weights.reserve(width);
                 for (std::size_t column = 0; column < width; ++column)
                     weights.push_back(model_proof_local_label(hidden_weight_column_label(layer, head, column)));
-                append_head(prefix, layer == 0 ? std::string{} : hidden_layer_concat_label(layer - 1), prefix + "_H_prime",
+                append_head(prefix, "bind:hidden:" + std::to_string(layer + 1) + ":" + std::to_string(head),
+                            layer == 0 ? std::string{} : hidden_layer_concat_label(layer - 1), prefix + "_H_prime",
                             hidden.input_dim, width, context.domains.in->name, context.domains.d->name, std::move(weights),
                             hidden_src_label(layer, head), hidden_dst_label(layer, head));
             }
@@ -173,7 +327,7 @@ namespace gatzk::protocol
             weights.reserve(width);
             for (std::size_t column = 0; column < width; ++column)
                 weights.push_back(model_proof_local_label(output_weight_column_label(head, column)));
-            append_head(prefix, hidden_layer_concat_label(context.model.hidden_layers.size() - 1), prefix + "_Y_prime",
+            append_head(prefix, "bind:output:" + std::to_string(head), hidden_layer_concat_label(context.model.hidden_layers.size() - 1), prefix + "_Y_prime",
                         context.model.output_layer.input_dim, width, context.domains.cat->name, context.domains.c->name, std::move(weights),
                         output_src_label(head), output_dst_label(head));
         }

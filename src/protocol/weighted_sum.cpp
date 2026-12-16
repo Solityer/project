@@ -1,5 +1,6 @@
 #include "protocol/weighted_sum.hpp"
 
+#include <limits>
 #include <stdexcept>
 
 namespace gatzk::protocol
@@ -20,6 +21,37 @@ namespace gatzk::protocol
                                            const FieldElement &next_state, const FieldElement &contribution)
     {
         return {at_end * state, (FieldElement::one() - at_end) * (state - next_state - contribution)};
+    }
+
+    crypto::Commitment reverse_sum_endpoint(std::span<const crypto::Commitment> states, const FieldElement &expected,
+                                            const crypto::G1Point &generator, const std::string &label, bool prover_material)
+    {
+        if (states.empty() || label.empty())
+            throw std::invalid_argument("reverse sum endpoint has no registered states");
+        auto point = crypto::g1_neg(crypto::g1_mul(generator, expected));
+        std::vector<FieldElement> coefficients;
+        if (prover_material)
+            coefficients.push_back(-expected);
+        for (const auto &state : states)
+        {
+            point = crypto::g1_add(point, state.point);
+            if (!prover_material)
+                continue;
+            const auto &poly = state.opening_polynomial;
+            if (!poly || !poly->domain || poly->basis != algebra::PolynomialBasis::Evaluation || !poly->is_zero_domain_blinded() ||
+                poly->zero_domain_blinder.size() > std::numeric_limits<std::size_t>::max() - poly->domain->size)
+                throw std::invalid_argument("reverse sum endpoint is missing valid masked state opening material");
+            const auto length = poly->domain->size + poly->zero_domain_blinder.size();
+            const auto material = algebra::materialize_blinded_coefficients(*poly, length - 1);
+            if (coefficients.size() < length)
+                coefficients.resize(length);
+            for (std::size_t i = 0; i < length; ++i)
+                coefficients[i] += material[i];
+        }
+        if (!prover_material)
+            return {label, point, nullptr};
+        auto polynomial = algebra::Polynomial::from_coefficients(label, std::move(coefficients));
+        return {label, point, std::make_shared<algebra::Polynomial>(std::move(polynomial))};
     }
 
     std::vector<std::vector<FieldElement>> fixed_mapping_weights(std::span<const std::size_t> column_capacity,

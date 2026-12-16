@@ -438,6 +438,9 @@ namespace gatzk::protocol
                            ",d_in=" + std::to_string(context.local.num_features) + ",d_h=" + std::to_string(hidden_head_width(context.model)) +
                            ",d_cat=" + std::to_string(concat_width(context.model)) + ",C=" + std::to_string(context.local.num_classes) +
                            ",B=" + std::to_string(context.config.range_bits) + ",K_out=" + std::to_string(context.model.K_out);
+        if (util::uses_integer_numerator_layout(context.config.binding_mode))
+            metadata.dim_cfg += ",feature_folding=" + std::to_string(context.config.feature_folding) +
+                                ",shared_neighborhood=" + std::to_string(context.config.shared_neighborhood);
         metadata.encoding = "wire|u64=le|field=canonical-le32|point=canonical-compressed"
                             "|transcript=sha256-hash-chain|strings=type-tagged-u64-length"
                             "|hash_suite=sha256|hash_to_field=rejection-counter-u32";
@@ -770,8 +773,19 @@ namespace gatzk::protocol
 
     std::vector<std::string> dynamic_commitment_labels(const ProtocolContext &context)
     {
+        const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
         std::vector<std::string> labels = {
             "P_H", "P_Table_feat", "P_Query_feat", "P_m_feat", "P_J_tbl_feat", "P_J_qry_feat", "P_R_feat",
+        };
+        const auto remove_legacy = [&](const std::string &head, std::size_t start)
+        {
+            if (!integer_numerator)
+                return;
+            const auto prefix = head + "_";
+            labels.erase(std::remove_if(labels.begin() + static_cast<std::ptrdiff_t>(start), labels.end(), [&](const std::string &label)
+            {
+                return label.starts_with(prefix) && legacy_neighborhood_object(std::string_view(label).substr(prefix.size()));
+            }), labels.end());
         };
         for (std::size_t layer_index = 0; layer_index < context.model.hidden_layers.size(); ++layer_index)
         {
@@ -779,7 +793,11 @@ namespace gatzk::protocol
             for (std::size_t head_index = 0; head_index < layer.heads.size(); ++head_index)
             {
                 const auto prefix = hidden_head_prefix(layer_index, head_index);
+                const auto begin = labels.size();
                 append_attention_head_dynamic_labels(labels, prefix);
+                remove_legacy(prefix, begin);
+                if (integer_numerator)
+                    labels.push_back(prefix + "_J");
                 append_signed_division_labels(labels, prefix + "_Div_", context.config.range_bits);
                 labels.push_back(hidden_model_binding_blinder_label(layer_index, head_index, "proj"));
                 labels.push_back(hidden_model_binding_blinder_label(layer_index, head_index, "src"));
@@ -790,8 +808,13 @@ namespace gatzk::protocol
         }
         for (std::size_t head_index = 0; head_index < context.model.output_layer.heads.size(); ++head_index)
         {
-            append_output_head_dynamic_labels(labels, output_head_prefix(head_index), output_y_lin_label(head_index), output_y_label(head_index));
-            append_signed_division_labels(labels, output_head_prefix(head_index) + "_Div_", context.config.range_bits);
+            const auto prefix = output_head_prefix(head_index);
+            const auto begin = labels.size();
+            append_output_head_dynamic_labels(labels, prefix, output_y_lin_label(head_index), output_y_label(head_index));
+            remove_legacy(prefix, begin);
+            if (integer_numerator)
+                labels.push_back(prefix + "_J");
+            append_signed_division_labels(labels, prefix + "_Div_", context.config.range_bits);
             labels.push_back(output_model_binding_blinder_label(head_index, "proj"));
             labels.push_back(output_model_binding_blinder_label(head_index, "src"));
             labels.push_back(output_model_binding_blinder_label(head_index, "dst"));
@@ -916,10 +939,11 @@ namespace gatzk::protocol
     std::map<std::string, algebra::FieldElement> replay_challenges(const ProtocolContext &context,
                                                                    const std::unordered_map<std::string, crypto::Commitment> &dynamic_commitments,
                                                                    const std::unordered_map<std::string, crypto::Commitment> &quotient_commitments,
-                                                                   const PublicMetadata *proof_metadata)
+                                                                   const PublicMetadata *proof_metadata, const PiBindProof *binding)
     {
         const auto dynamic_labels = dynamic_commitment_labels(context);
         const auto quotient_labels = quotient_commitment_labels(context);
+        const bool integer_layout = util::uses_integer_numerator_layout(context.config.binding_mode);
 
         crypto::Transcript transcript("gatzkml");
         std::map<std::string, algebra::FieldElement> out;
@@ -1119,21 +1143,25 @@ namespace gatzk::protocol
                          "_widehat_v_pre_star",
                      })
                 {
-                    absorb(transcript, prefix + suffix, dynamic_commitments);
+                    if (!integer_layout || !legacy_neighborhood_object(std::string_view(suffix).substr(1)))
+                        absorb(transcript, prefix + suffix, dynamic_commitments);
                 }
 
-                out[challenge("lambda_psq_h")] = transcript.challenge(challenge("lambda_psq_h"));
-                absorb(transcript, prefix + "_T_psq", dynamic_commitments);
-                absorb(transcript, prefix + "_T_psq_edge", dynamic_commitments);
-                out[challenge("eta_t_h")] = transcript.challenge(challenge("eta_t_h"));
-                absorb(transcript, prefix + "_Table_t", dynamic_commitments);
-                absorb(transcript, prefix + "_Query_t", dynamic_commitments);
-                absorb(transcript, prefix + "_m_t", dynamic_commitments);
-                out[challenge("beta_t_h")] = transcript.challenge(challenge("beta_t_h"));
-                absorb(transcript, prefix + "_J_t_node", dynamic_commitments);
-                absorb(transcript, prefix + "_J_t_edge", dynamic_commitments);
-                absorb(transcript, prefix + "_R_t_node", dynamic_commitments);
-                absorb(transcript, prefix + "_R_t", dynamic_commitments);
+                if (!integer_layout)
+                {
+                    out[challenge("lambda_psq_h")] = transcript.challenge(challenge("lambda_psq_h"));
+                    absorb(transcript, prefix + "_T_psq", dynamic_commitments);
+                    absorb(transcript, prefix + "_T_psq_edge", dynamic_commitments);
+                    out[challenge("eta_t_h")] = transcript.challenge(challenge("eta_t_h"));
+                    absorb(transcript, prefix + "_Table_t", dynamic_commitments);
+                    absorb(transcript, prefix + "_Query_t", dynamic_commitments);
+                    absorb(transcript, prefix + "_m_t", dynamic_commitments);
+                    out[challenge("beta_t_h")] = transcript.challenge(challenge("beta_t_h"));
+                    absorb(transcript, prefix + "_J_t_node", dynamic_commitments);
+                    absorb(transcript, prefix + "_J_t_edge", dynamic_commitments);
+                    absorb(transcript, prefix + "_R_t_node", dynamic_commitments);
+                    absorb(transcript, prefix + "_R_t", dynamic_commitments);
+                }
 
                 absorb(transcript, prefix + "_H_agg_pre", dynamic_commitments);
                 absorb(transcript, prefix + "_H_agg_pre_star", dynamic_commitments);
@@ -1280,21 +1308,26 @@ namespace gatzk::protocol
                      "_widehat_y_star",
                  })
             {
-                absorb(transcript, prefix + suffix, dynamic_commitments);
+                if (!integer_layout || !legacy_neighborhood_object(std::string_view(suffix).substr(1)))
+                    absorb(transcript, prefix + suffix, dynamic_commitments);
             }
 
-            out[output_challenge_name("lambda_out", head_index)] = transcript.challenge(output_challenge_name("lambda_out", head_index));
-            absorb(transcript, prefix + "_T", dynamic_commitments);
-            absorb(transcript, prefix + "_T_edge", dynamic_commitments);
-            out[output_challenge_name("eta_t_out", head_index)] = transcript.challenge(output_challenge_name("eta_t_out", head_index));
-            absorb(transcript, prefix + "_Table_t", dynamic_commitments);
-            absorb(transcript, prefix + "_Query_t", dynamic_commitments);
-            absorb(transcript, prefix + "_m_t", dynamic_commitments);
-            out[output_challenge_name("beta_t_out", head_index)] = transcript.challenge(output_challenge_name("beta_t_out", head_index));
-            absorb(transcript, prefix + "_J_t_node", dynamic_commitments);
-            absorb(transcript, prefix + "_J_t_edge", dynamic_commitments);
-            absorb(transcript, prefix + "_R_t_node", dynamic_commitments);
-            absorb(transcript, prefix + "_R_t", dynamic_commitments);
+            if (!integer_layout)
+            {
+                out[output_challenge_name("lambda_out", head_index)] = transcript.challenge(output_challenge_name("lambda_out", head_index));
+                absorb(transcript, prefix + "_T", dynamic_commitments);
+                absorb(transcript, prefix + "_T_edge", dynamic_commitments);
+                out[output_challenge_name("eta_t_out", head_index)] = transcript.challenge(output_challenge_name("eta_t_out", head_index));
+                absorb(transcript, prefix + "_Table_t", dynamic_commitments);
+                absorb(transcript, prefix + "_Query_t", dynamic_commitments);
+                absorb(transcript, prefix + "_m_t", dynamic_commitments);
+                out[output_challenge_name("beta_t_out", head_index)] = transcript.challenge(output_challenge_name("beta_t_out", head_index));
+                absorb(transcript, prefix + "_J_t_node", dynamic_commitments);
+                absorb(transcript, prefix + "_J_t_edge", dynamic_commitments);
+                absorb(transcript, prefix + "_R_t_node", dynamic_commitments);
+                absorb(transcript, prefix + "_R_t", dynamic_commitments);
+            }
+
             absorb(transcript, y_label, dynamic_commitments);
             absorb(transcript, prefix + "_Y_star", dynamic_commitments);
             absorb(transcript, external_mask_label(prefix + "_Y_star"), dynamic_commitments);
@@ -1316,6 +1349,51 @@ namespace gatzk::protocol
         }
 
         replay_signed_division("P_avg_Div_");
+
+        for (const auto &relation : integer_crpc_relations(context))
+        {
+            if (binding == nullptr)
+                throw std::runtime_error("CRPC transcript has no binding evaluations");
+            const auto owner = std::find_if(binding->subproofs.begin(), binding->subproofs.end(), [&](const BindingSubproof &subproof)
+            { return subproof.relation_meta.relation_id == relation.owner_relation_id; });
+            if (owner == binding->subproofs.end())
+                throw std::runtime_error("CRPC transcript has no registered relation owner: " + relation.label);
+            const auto values = [&](const std::string &label, std::size_t count) -> const std::vector<algebra::FieldElement> &
+            {
+                const auto evaluation = std::find_if(owner->evaluations.begin(), owner->evaluations.end(), [&](const BindingEvaluation &entry)
+                { return entry.object_id == label; });
+                if (evaluation == owner->evaluations.end() || evaluation->domain != "CRPC" ||
+                    evaluation->kind != PayloadValueKind::MaskedPrivateValue || evaluation->values.size() != count)
+                    throw std::runtime_error("missing or malformed CRPC transcript evaluation: " + label);
+                return evaluation->values;
+            };
+            for (const auto *columns : {&relation.left_objects, &relation.right_objects, &relation.output_objects})
+                for (const auto &label : *columns)
+                    absorb(transcript, label, dynamic_commitments);
+            if (relation.layout.public_left)
+                absorb(transcript, "P_H", dynamic_commitments);
+            const auto coefficients = relation.coefficient_commitments();
+            for (const auto &label : coefficients)
+                absorb(transcript, label, dynamic_commitments);
+            for (const auto &label : relation.tail_commitments(context.domains.edge->size))
+                absorb(transcript, label, dynamic_commitments);
+            const auto challenge = [&](std::string_view role)
+            {
+                const auto name = relation.label + "/" + std::string(role);
+                out[name] = transcript.challenge_excluding(name, [](const algebra::FieldElement &value) { return value.is_zero(); });
+            };
+            challenge("gamma_basis");
+            challenge("chi");
+            for (const auto &domain : relation.basis_domains())
+                absorb(transcript, relation.basis_state(domain), dynamic_commitments);
+            const auto basis_id = relation.label + "/basis-value";
+            transcript.absorb_scalar(basis_id, values(basis_id, 1).front());
+            challenge("gamma_CRPC");
+            const auto product_id = relation.label + "/C13";
+            for (const auto &value : values(product_id, coefficients.size()))
+                transcript.absorb_scalar(product_id, value);
+            challenge("rho_C13");
+        }
 
         for (const auto &spec : matrix_fold_binding_specs(context))
         {
@@ -1413,11 +1491,45 @@ namespace gatzk::protocol
             }
             for (const auto &relation : meta.aggregation_relations)
             {
+                const bool integer_numerator = util::uses_integer_numerator_layout(context.config.binding_mode);
+                if (integer_numerator && !context.config.feature_folding)
+                    for (std::size_t lane = 0; lane < relation.column_count; ++lane)
+                        absorb(transcript, relation.projection_edge_column(lane), dynamic_commitments);
                 absorb(transcript, relation.alpha_object, dynamic_commitments);
-                out[relation.compression_challenge_label] = transcript.challenge(relation.compression_challenge_label);
+                if (integer_numerator)
+                {
+                    const auto denominator = meta.source_objects.front() + "_Sum";
+                    absorb(transcript, denominator, dynamic_commitments);
+                    absorb(transcript, denominator + "_edge", dynamic_commitments);
+                }
+                out[relation.compression_challenge_label] = integer_numerator
+                    ? transcript.challenge_excluding(relation.compression_challenge_label, [](const algebra::FieldElement &value) { return value.is_zero(); })
+                    : transcript.challenge(relation.compression_challenge_label);
                 for (const auto *object : {&relation.source_node_object, &relation.target_node_object, &relation.source_edge_object,
-                                           &relation.target_edge_object, &relation.product_object, &relation.psq_object})
+                                           &relation.target_edge_object, &relation.product_object})
                     absorb(transcript, *object, dynamic_commitments);
+                if (integer_numerator)
+                {
+                    for (const auto &map : integer_aggregation_maps(context, relation))
+                        for (const auto *label : {&map.node_object, &map.edge_object})
+                            absorb(transcript, *label, dynamic_commitments);
+                    const auto r = relation.mapping_challenge("r");
+                    const auto chi = relation.mapping_challenge("chi");
+                    out[r] = transcript.challenge(r);
+                    out[chi] = transcript.challenge_excluding(chi, [](const algebra::FieldElement &value) { return value.is_zero(); });
+                    absorb(transcript, relation.source_route.node_accumulator_object, dynamic_commitments);
+                    absorb(transcript, relation.source_route.edge_accumulator_object, dynamic_commitments);
+                }
+                if (integer_numerator && context.config.shared_neighborhood)
+                {
+                    const auto lambda_label = relation.denominator_pairing_challenge();
+                    out[lambda_label] = transcript.challenge_excluding(lambda_label, [](const algebra::FieldElement &value) { return value.is_zero(); });
+                }
+                absorb(transcript, relation.psq_object, dynamic_commitments);
+                if (integer_numerator && !context.config.shared_neighborhood)
+                    absorb(transcript, relation.denominator_psq_object(), dynamic_commitments);
+                if (integer_numerator)
+                    continue;
                 for (const auto *route : {&relation.source_route, &relation.target_route})
                 {
                     absorb(transcript, route->node_value_object, dynamic_commitments);

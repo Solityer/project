@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "algebra/field.hpp"
+#include "crypto/kzg.hpp"
 
 namespace gatzk::protocol
 {
@@ -31,6 +32,9 @@ namespace gatzk::protocol
     std::vector<algebra::FieldElement> build_reverse_sum(std::span<const algebra::FieldElement> contributions);
     ReverseSumResidual reverse_sum_residual(const algebra::FieldElement &at_end, const algebra::FieldElement &state,
                                            const algebra::FieldElement &next_state, const algebra::FieldElement &contribution);
+
+    crypto::Commitment reverse_sum_endpoint(std::span<const crypto::Commitment> states, const algebra::FieldElement &expected,
+                                            const crypto::G1Point &generator, const std::string &label, bool prover_material);
 
     // Columns are indexed by the public relation layout and have their native domain capacities.
     // Rows within a relation determine the exponents of r in their declared order.

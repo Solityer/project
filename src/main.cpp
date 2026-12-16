@@ -22,16 +22,13 @@
 
 #include "util/cpu_threads.hpp"
 #include "algebra/vector_ops.hpp"
-#include "algebra/cuda_weighted_session.hpp"
 #include "crypto/curve.hpp"
-#include "crypto/cuda_msm.hpp"
 #include "protocol/trace.hpp"
 #include "protocol/challenges.hpp"
 #include "protocol/prover.hpp"
 #include "protocol/proof_codec.hpp"
 #include "protocol/verifier.hpp"
 #include "protocol/verifier_context.hpp"
-#include "protocol/cuda_t_edge.hpp"
 #include "util/config.hpp"
 #include "util/route2.hpp"
 #include "util/trace_spill.hpp"
@@ -221,78 +218,7 @@ namespace
         std::string detailed_profile_value_;
     };
 
-    class ScopedProverCudaExecutionStateRelease
-    {
-    public:
-        ScopedProverCudaExecutionStateRelease() = default;
 
-        ScopedProverCudaExecutionStateRelease(const ScopedProverCudaExecutionStateRelease &) = delete;
-
-        ScopedProverCudaExecutionStateRelease &operator=(const ScopedProverCudaExecutionStateRelease &) = delete;
-
-        ~ScopedProverCudaExecutionStateRelease() { release_now(); }
-
-        void release_now() noexcept
-        {
-            if (!armed_)
-            {
-                return;
-            }
-
-            armed_ = false;
-
-            try
-            {
-                gatzk::crypto::release_cuda_g1_msm_resident_cache();
-            }
-            catch (...)
-            {
-            }
-
-            try
-            {
-                gatzk::algebra::release_cuda_ntt_workspace();
-            }
-            catch (...)
-            {
-            }
-
-            try
-            {
-                gatzk::algebra::release_cuda_scaled_accumulate_workspace();
-            }
-            catch (...)
-            {
-            }
-
-            try
-            {
-                gatzk::algebra::release_cuda_scan_workspace();
-            }
-            catch (...)
-            {
-            }
-
-            try
-            {
-                gatzk::algebra::release_cuda_weighted_dot_cache();
-            }
-            catch (...)
-            {
-            }
-
-            try
-            {
-                gatzk::protocol::release_cuda_t_edge_executor_cache();
-            }
-            catch (...)
-            {
-            }
-        }
-
-    private:
-        bool armed_ = true;
-    };
 }
 
 int main(int argc, char **argv)
@@ -351,18 +277,6 @@ int main(int argc, char **argv)
             }
             throw std::runtime_error("invalid value for " + name + ": " + value);
         };
-        auto normalize_compute_backend = [](const std::string &value)
-        {
-            if (value == "cpu")
-            {
-                return std::string("cpu");
-            }
-            if (value == "cuda_hotspots")
-            {
-                return std::string("cuda_hotspots");
-            }
-            throw std::runtime_error("unsupported --compute-backend: " + value);
-        };
         auto set_process_env = [](const char *key, const char *value)
         {
             if (::setenv(key, value, 1) != 0)
@@ -370,8 +284,6 @@ int main(int argc, char **argv)
                 throw std::runtime_error(std::string("failed to set environment override: ") + key);
             }
         };
-        auto console_backend_label = [](const gatzk::protocol::RunMetrics &metrics)
-        { return metrics.compute_backend_name == "cuda_hotspots" ? std::string("gpu") : std::string("cpu"); };
         auto progress = [&](const std::string &label)
         {
             if (std::getenv("GATZK_RUN_PROGRESS") != nullptr)
@@ -382,9 +294,8 @@ int main(int argc, char **argv)
 
         std::string config_path;
         std::string benchmark_mode = "single";
-        std::string compute_backend = GATZK_ENABLE_CUDA_BACKEND ? "cuda_hotspots" : "cpu";
         std::string export_tag, logits_output;
-        bool print_srs_capacity = false, check_integer_forward = false;
+        bool print_srs_capacity = false, check_integer_forward = false, check_config = false;
         gatzk::util::Route2Options route2;
         std::set<std::string> cli_optimization_overrides;
         auto require_option_value = [&](int &index, const std::string &option)
@@ -411,6 +322,10 @@ int main(int argc, char **argv)
             {
                 print_srs_capacity = true;
             }
+            else if (arg == "--check-config")
+            {
+                check_config = true;
+            }
             else if (arg == "--check-integer-forward")
             {
                 check_integer_forward = true;
@@ -425,7 +340,8 @@ int main(int argc, char **argv)
             }
             else if (arg == "--compute-backend")
             {
-                compute_backend = normalize_compute_backend(require_option_value(i, arg));
+                if (require_option_value(i, arg) != "cpu")
+                    throw std::runtime_error("--compute-backend must be cpu");
             }
             else if (arg == "--fast-msm")
             {
@@ -474,10 +390,11 @@ int main(int argc, char **argv)
         }
         if (config_path.empty())
         {
-            throw std::runtime_error("usage: gatzk_run --config PATH [--print-srs-capacity | --check-integer-forward [--logits-output PATH]]");
+            throw std::runtime_error("usage: gatzk_run --config PATH [--check-config | --print-srs-capacity | --check-integer-forward [--logits-output PATH]]");
         }
-        if ((print_srs_capacity && check_integer_forward) || (!logits_output.empty() && !check_integer_forward))
-            throw std::runtime_error("invalid combination of --print-srs-capacity, --check-integer-forward, and --logits-output");
+        if (static_cast<int>(check_config) + static_cast<int>(print_srs_capacity) + static_cast<int>(check_integer_forward) > 1 ||
+            (!logits_output.empty() && !check_integer_forward))
+            throw std::runtime_error("select one inspection action and use --logits-output with --check-integer-forward");
         if (benchmark_mode != "single")
         {
             throw std::runtime_error("formal mainline only supports --benchmark-mode single");
@@ -495,29 +412,14 @@ int main(int argc, char **argv)
                 throw std::runtime_error("invalid value for --export-tag: expected one safe path component");
             }
         }
-        compute_backend = normalize_compute_backend(compute_backend);
         if (export_tag.empty())
         {
             const auto since_epoch = std::chrono::system_clock::now().time_since_epoch();
             const auto timestamp = std::chrono::duration_cast<std::chrono::microseconds>(since_epoch).count();
-            export_tag = (compute_backend == "cuda_hotspots" ? "gpu_" : "cpu_") +
-                         std::to_string(timestamp) + "_" + std::to_string(::getpid());
+            export_tag = "cpu_" + std::to_string(timestamp) + "_" + std::to_string(::getpid());
         }
 
         set_process_env("GATZK_ALGEBRA_BACKEND", "cpu");
-        route2.cuda_trace_hotspots = compute_backend == "cuda_hotspots";
-        route2.cuda_field_hotspots = compute_backend == "cuda_hotspots";
-        if (route2.cuda_trace_hotspots || route2.cuda_field_hotspots)
-        {
-            if (!gatzk::algebra::cuda_backend_build_enabled())
-            {
-                throw std::runtime_error("compute backend cuda_hotspots requires a CUDA-enabled build");
-            }
-            if (!gatzk::algebra::cuda_backend_available())
-            {
-                throw std::runtime_error("compute backend cuda_hotspots requires an available CUDA runtime");
-            }
-        }
         auto optimization_state_notes = [&]()
         {
             std::vector<std::string> entries;
@@ -534,9 +436,6 @@ int main(int argc, char **argv)
             append("rotated_fft_kernel", route2.rotated_fft_kernel, true, source("rotated_fft_kernel"));
             append("compact_trace_layout", route2.compact_trace_layout, true, source("compact_trace_layout"));
             append("fast_verify_pairing", route2.fast_verify_pairing, true, source("fast_verify_pairing"));
-            const bool cuda_applicable = compute_backend == "cuda_hotspots";
-            append("cuda_trace_hotspots", route2.cuda_trace_hotspots, cuda_applicable, "backend_selection");
-            append("cuda_field_hotspots", route2.cuda_field_hotspots, cuda_applicable, "backend_selection");
             std::ostringstream out;
             for (std::size_t index = 0; index < entries.size(); ++index)
             {
@@ -550,10 +449,10 @@ int main(int argc, char **argv)
         };
 
         auto loaded_config = gatzk::util::load_config(config_path);
+        if (check_config)
+            return 0;
         if (check_integer_forward)
         {
-            if (compute_backend != "cpu")
-                throw std::runtime_error("integer forward acceptance requires the CPU backend");
             gatzk::util::set_route2_options(route2);
             const auto check = gatzk::protocol::check_integer_forward(loaded_config);
             if (!logits_output.empty())
@@ -594,12 +493,10 @@ int main(int argc, char **argv)
             const auto row_start = std::chrono::steady_clock::now();
             const auto cuda_kernel_count_at_start = gatzk::algebra::cuda_kernel_invocation_count();
 
-            const auto cuda_stats_at_start = gatzk::algebra::cuda_execution_stats_snapshot();
-
             gatzk::protocol::RunMetrics metrics;
             metrics.crypto_backend_name = gatzk::crypto::backend_name();
             metrics.algebra_backend_name = gatzk::algebra::configured_algebra_backend_name();
-            metrics.compute_backend_name = (route2.cuda_trace_hotspots || route2.cuda_field_hotspots) ? "cuda_hotspots" : "cpu";
+            metrics.compute_backend_name = "cpu";
             metrics.backend_name = metrics.crypto_backend_name + "/" + metrics.compute_backend_name;
             metrics.config = absolute_config_path;
             metrics.enabled_fast_msm = route2.fast_msm;
@@ -608,24 +505,10 @@ int main(int argc, char **argv)
             metrics.enabled_rotated_fft_kernel = route2.rotated_fft_kernel;
             metrics.enabled_compact_trace_layout = route2.compact_trace_layout;
             metrics.enabled_fast_verify_pairing = route2.fast_verify_pairing;
-            metrics.enabled_cuda_trace_hotspots = route2.cuda_trace_hotspots;
-            metrics.enabled_cuda_field_hotspots = route2.cuda_field_hotspots;
-            metrics.gpu_backend_requested = metrics.compute_backend_name == "cuda_hotspots";
             metrics.benchmark_mode = mode_label;
             metrics.route2_label = gatzk::util::route2_feature_label(route2);
             metrics.optimization_flags = optimization_state_notes();
-            metrics.hardware_and_device =
-                "cpu_threads=" + std::to_string(gatzk::util::available_cpu_threads()) + "; " + gatzk::algebra::cuda_device_summary();
-            const auto gpu_runtime_available = gatzk::algebra::cuda_backend_available();
-            metrics.gpu_runtime_present = gpu_runtime_available;
-            metrics.gpu_runtime_loaded = gpu_runtime_available;
-            metrics.gpu_device = gatzk::algebra::cuda_device_summary();
-            metrics.gpu_used_for = metrics.compute_backend_name == "cuda_hotspots" ? "runtime_measured" : "none";
-            metrics.gpu_fallback_stages = metrics.compute_backend_name == "cuda_hotspots" ? "runtime_measured" : "not_requested";
-
-            metrics.gpu_fallback_reason = metrics.compute_backend_name == "cuda_hotspots" ? "workload_aware_hybrid_routing" : "cpu backend run";
-
-            metrics.gpu_acceleration_status = metrics.compute_backend_name == "cuda_hotspots" ? "runtime_measured" : "not_requested_cpu_run";
+            metrics.hardware_and_device = "cpu_threads=" + std::to_string(gatzk::util::available_cpu_threads());
             if (route2.packed_fft_backend && route2.rotated_fft_kernel)
             {
                 metrics.fft_backend_route = "packed_rotated_kernel";
@@ -642,12 +525,7 @@ int main(int argc, char **argv)
             append_note(metrics, "benchmark_preparation=context_ready_single_run");
             append_note(metrics, "independent_reference_forward=separately_timed");
             append_note(metrics, "compute_backend=" + metrics.compute_backend_name);
-            append_note(metrics, "execution_scope=" +
-                                     std::string(metrics.compute_backend_name == "cuda_hotspots" ? "partial_cuda_hotspots_with_cpu_fallback" : "full_cpu"));
-            if (metrics.compute_backend_name == "cuda_hotspots")
-            {
-                append_note(metrics, "cuda_routing=size_aware");
-            }
+            append_note(metrics, "execution_scope=full_cpu");
             append_note(metrics, metrics.optimization_flags);
 
             progress(mode_label + ":context:start");
@@ -660,7 +538,7 @@ int main(int argc, char **argv)
             metrics.dataset = context.dataset.name;
             metrics.node_count = context.local.num_nodes;
             metrics.edge_count = context.local.edges.size();
-            metrics.optimization_profile_id = context.dataset.name + ":" + console_backend_label(metrics) + ":" + metrics.route2_label + ":" +
+            metrics.optimization_profile_id = context.dataset.name + ":cpu:" + metrics.route2_label + ":" +
                                               context.kzg.manifest.manifest_hash.substr(0, 12);
             if (context.compiler_artifact == nullptr)
                 throw std::runtime_error("formal run is missing its compiler artifact");
@@ -699,7 +577,6 @@ int main(int argc, char **argv)
                      ":lookup_nested_total_ms=" + format_ms(metrics.lookup_trace_ms) + ":hidden_stage_ms=" + format_ms(metrics.hidden_head_trace_ms) +
                      ":output_stage_ms=" + format_ms(metrics.output_head_trace_ms) + ":trace_other_ms=" + format_ms(trace_other_ms) +
                      ":finalize_ms=" + format_ms(metrics.trace_finalize_ms));
-            metrics.reference_forward_ms = metrics.prover_reference_audit_ms;
             progress(mode_label + ":prove:start");
 
             const auto proof = [&]()
@@ -725,8 +602,6 @@ int main(int argc, char **argv)
                     throw;
                 }
             }();
-
-            ScopedProverCudaExecutionStateRelease prover_cuda_execution_state_release;
 
             const auto serialization_start = std::chrono::steady_clock::now();
 
@@ -756,8 +631,6 @@ int main(int argc, char **argv)
                 prove_commitment_ms < 0.0 || metrics.prover_reference_audit_ms < 0.0 || std::abs(metrics.prove_accounting_gap_ms) > timing_tolerance_ms ||
                 std::abs(metrics.prover_total_ms - metrics.commitment_time_ms - metrics.prove_time_ms) > timing_tolerance_ms)
                 throw std::runtime_error("online prover timing failed the wall-clock partition check");
-
-            prover_cuda_execution_state_release.release_now();
 
             progress(mode_label + ":prove:done");
             metrics.lookup_trace_ms = metrics.lookup_table_pack_ms + metrics.lookup_query_pack_ms + metrics.lookup_key_build_ms +
@@ -821,84 +694,12 @@ int main(int argc, char **argv)
             metrics.total_wall_clock_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - row_start).count();
             metrics.formal_time_sum_ms = metrics.commitment_time_ms + metrics.prove_time_ms + metrics.verify_time_ms;
             metrics.non_formal_overhead_ms = clamp_non_negative(metrics.total_wall_clock_ms - metrics.formal_time_sum_ms);
-            const auto cuda_kernel_count_at_end = gatzk::algebra::cuda_kernel_invocation_count();
-            if (cuda_kernel_count_at_end < cuda_kernel_count_at_start)
-            {
-                throw std::runtime_error("CUDA kernel invocation counter moved backwards");
-            }
-            metrics.gpu_kernel_invocation_count = cuda_kernel_count_at_end - cuda_kernel_count_at_start;
-
-            const auto cuda_stats_at_end = gatzk::algebra::cuda_execution_stats_snapshot();
-
-            metrics.gpu_h2d_bytes = cuda_stats_at_end.h2d_bytes - cuda_stats_at_start.h2d_bytes;
-
-            metrics.gpu_d2h_bytes = cuda_stats_at_end.d2h_bytes - cuda_stats_at_start.d2h_bytes;
-
-            metrics.gpu_h2d_operations = cuda_stats_at_end.h2d_operations - cuda_stats_at_start.h2d_operations;
-
-            metrics.gpu_d2h_operations = cuda_stats_at_end.d2h_operations - cuda_stats_at_start.d2h_operations;
-
-            metrics.gpu_stream_synchronizations = cuda_stats_at_end.stream_synchronizations - cuda_stats_at_start.stream_synchronizations;
-
-            metrics.gpu_ntt_calls = cuda_stats_at_end.ntt_calls - cuda_stats_at_start.ntt_calls;
-
-            metrics.gpu_intt_calls = cuda_stats_at_end.intt_calls - cuda_stats_at_start.intt_calls;
-
-            metrics.gpu_quotient_calls = cuda_stats_at_end.quotient_calls - cuda_stats_at_start.quotient_calls;
-
-            metrics.gpu_t_edge_calls = cuda_stats_at_end.t_edge_calls - cuda_stats_at_start.t_edge_calls;
-
-            metrics.gpu_t_fh_calls = cuda_stats_at_end.t_fh_calls - cuda_stats_at_start.t_fh_calls;
-
-            metrics.gpu_opening_fold_calls = cuda_stats_at_end.opening_fold_calls - cuda_stats_at_start.opening_fold_calls;
-
-            metrics.gpu_msm_single_calls = cuda_stats_at_end.msm_single_calls - cuda_stats_at_start.msm_single_calls;
-
-            metrics.gpu_msm_batch_calls = cuda_stats_at_end.msm_batch_calls - cuda_stats_at_start.msm_batch_calls;
-
-            metrics.gpu_resident_hits = cuda_stats_at_end.resident_hits - cuda_stats_at_start.resident_hits;
-
-            metrics.gpu_resident_misses = cuda_stats_at_end.resident_misses - cuda_stats_at_start.resident_misses;
-
-            if (metrics.gpu_t_edge_calls + metrics.gpu_t_fh_calls > metrics.gpu_quotient_calls)
-            {
-                throw std::runtime_error("CUDA specialized quotient execution accounting exceeds total CUDA quotient execution accounting");
-            }
-
-            if (metrics.compute_backend_name == "cuda_hotspots")
-            {
-                if (metrics.gpu_kernel_invocation_count == 0)
-                {
-                    throw std::runtime_error("compute backend cuda_hotspots executed zero CUDA kernels "
-                                             "during the measured run; refusing to label CPU fallback as GPU");
-                }
-                else
-                {
-                    metrics.gpu_used_for =
-                        "runtime_measured;"
-                        "ntt_calls=" +
-                        std::to_string(metrics.gpu_ntt_calls) + ";intt_calls=" + std::to_string(metrics.gpu_intt_calls) +
-                        ";quotient_calls=" + std::to_string(metrics.gpu_quotient_calls) + ";t_edge_calls=" + std::to_string(metrics.gpu_t_edge_calls) +
-                        ";t_fh_calls=" + std::to_string(metrics.gpu_t_fh_calls) + ";opening_fold_calls=" + std::to_string(metrics.gpu_opening_fold_calls) +
-                        ";msm_single_calls=" + std::to_string(metrics.gpu_msm_single_calls) + ";msm_batch_calls=" + std::to_string(metrics.gpu_msm_batch_calls);
-
-                    metrics.gpu_fallback_stages = "pairing,workloads_below_cuda_threshold";
-
-                    metrics.gpu_fallback_reason = "workload_aware_hybrid_routing;selected_cuda_routes_fail_closed";
-
-                    metrics.gpu_acceleration_status =
-                        "cuda_hotspots_executed;"
-                        "kernels=" +
-                        std::to_string(metrics.gpu_kernel_invocation_count) + ";h2d_bytes=" + std::to_string(metrics.gpu_h2d_bytes) +
-                        ";d2h_bytes=" + std::to_string(metrics.gpu_d2h_bytes) + ";stream_syncs=" + std::to_string(metrics.gpu_stream_synchronizations);
-
-                    append_note(metrics, "cuda_kernel_execution=workload_aware_hybrid");
-                }
-            }
+            if (gatzk::algebra::cuda_kernel_invocation_count() != cuda_kernel_count_at_start)
+                throw std::runtime_error("CPU proof unexpectedly executed a CUDA kernel");
 
             if (log_benchmark)
             {
-                std::cout << "dataset=" << metrics.dataset << " config=" << config_path << " backend=" << console_backend_label(metrics)
+                std::cout << "dataset=" << metrics.dataset << " config=" << config_path << " backend=cpu"
                           << " status=" << (final_accepted ? "VERIFY_OK" : "VERIFY_FAIL")
                           << " request_generation_time_ms=" << format_ms(metrics.prover_total_ms)
                           << " verify_time_ms=" << format_ms(metrics.verify_time_ms)

@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -16,14 +17,24 @@ namespace gatzk::mechanism::internal
     using Polynomial = algebra::Polynomial;
     using Commitment = crypto::Commitment;
 
+    constexpr bool uses_source_logup(Variant variant)
+    {
+        return variant == Variant::IntegerCoordinateLogUp || variant == Variant::IntegerTupleLogUp;
+    }
+
+    constexpr bool materializes_integer_edge_projection(Variant variant)
+    {
+        return variant == Variant::IntegerSharedUnfolded || uses_source_logup(variant);
+    }
+
     constexpr bool uses_integer_numerator(Variant variant)
     {
-        return variant == Variant::IntegerShared || variant == Variant::IntegerSeparate;
+        return variant == Variant::IntegerShared || variant == Variant::IntegerSeparate || materializes_integer_edge_projection(variant);
     }
 
     constexpr bool uses_shared_neighborhood(Variant variant)
     {
-        return variant == Variant::Original || variant == Variant::IntegerShared;
+        return variant == Variant::Original || variant == Variant::IntegerShared || materializes_integer_edge_projection(variant);
     }
 
     struct RealMechanismInput
@@ -53,6 +64,7 @@ namespace gatzk::mechanism::internal
         double &commitment_time_ms;
         std::map<std::string, Commitment> objects;
         const RealMechanismInput *real_input = nullptr;
+        std::span<const FieldElement> operand_masks;
     };
 
     struct ProofVerifyContext
@@ -167,6 +179,7 @@ namespace gatzk::mechanism::internal
     void prove_shared_neighborhood(ProofBuildContext &context);
     bool verify_shared_neighborhood(ProofVerifyContext &context);
     std::string integer_operand_commitments_digest(const PublicStatement &statement, const MechanismProof &proof);
+    void commit_integer_neighborhood_operands(ProofBuildContext &context);
     std::vector<std::string> shared_neighborhood_commitment_labels(const PublicStatement &statement);
     std::vector<std::string> shared_neighborhood_opening_group_labels(const PublicStatement &statement);
 

@@ -277,11 +277,8 @@ def _validate_profile_and_dimension_chain(
             raise ValueError(f"{label}.d_in_profile[{layer_index}] conflicts with previous concat width")
         previous_concat = head_count * head_dim
 
-    if (
-        layer_count != 3 or output_head_count != 2 or [{"head_count": profile["head_count"], "head_dim": profile["head_dim"]}
-                                                       for profile in hidden_profile] != [{"head_count": 8, "head_dim": 8}, {"head_count": 8, "head_dim": 8}]
-    ):
-        raise ValueError(f"{label} must use the canonical L=3, hidden 8x8/8x8, K_out=2 shape")
+    if output_head_count != 2:
+        raise ValueError(f"{label}.K_out must be 2")
 
     if hidden_layers is not None:
         if len(hidden_layers) != len(hidden_profile):
@@ -549,6 +546,8 @@ def validate_checkpoint_manifest(manifest: Mapping[str, object]) -> None:
             raise ValueError(f"checkpoint manifest {key} is not canonical for {manifest['dataset']!r}")
     if manifest["input_preprocess_id"] != canonical_input_preprocess_id(manifest["dataset"]):
         raise ValueError("checkpoint manifest input_preprocess_id does not match dataset")
+    if manifest["quant_cfg_id"] != CANONICAL_QUANT_CFG_ID and manifest["dataset"] != "cora":
+        raise ValueError("structural checkpoint bundles require the registered Cora graph")
     expected_chain = canonical_quantization_scale_chain(manifest["quant_cfg_id"], manifest["hidden_profile"], manifest["K_out"]).canonical_serialization()
     if manifest["quantization_scale_chain"] != expected_chain:
         raise ValueError("checkpoint manifest quantization_scale_chain is not canonical")
@@ -819,8 +818,6 @@ def build_family_manifest(
     expected_preprocess_id = canonical_input_preprocess_id(dataset)
     if input_preprocess_id != expected_preprocess_id:
         raise ValueError("formal checkpoint manifest input_preprocess_id does not match dataset")
-    if quant_cfg_id != CANONICAL_QUANT_CFG_ID:
-        raise ValueError("formal checkpoint manifest quant_cfg_id is not canonical")
     _require_string(quantization_scale_chain, "formal checkpoint manifest quantization_scale_chain")
     hidden_profile = [
         {
@@ -829,12 +826,6 @@ def build_family_manifest(
         } for layer in hidden_layers
     ]
     k_out = len(output_head_specs)
-    if len(hidden_layers) != 2 or hidden_profile != [{"head_count": 8, "head_dim": 8}, {"head_count": 8, "head_dim": 8}]:
-        raise ValueError("formal checkpoint manifest requires hidden_profile=[8x8,8x8]")
-    if len(d_in_profile) != 2:
-        raise ValueError("formal checkpoint manifest requires two input dimensions")
-    if k_out != 2:
-        raise ValueError("formal checkpoint manifest requires K_out=2")
     expected_chain = canonical_quantization_scale_chain(quant_cfg_id, hidden_profile, k_out).canonical_serialization()
     if quantization_scale_chain != expected_chain:
         raise ValueError("formal checkpoint manifest quantization_scale_chain is not canonical")

@@ -364,6 +364,8 @@ namespace gatzk::mechanism
                     "real mechanism input has an invalid canonical shape");
             require(w.h_prime_raw.size() == w.node_count && w.h_prime.size() == w.node_count && w.alpha.size() == w.edge_count &&
                         w.u_raw.size() == w.edge_count && w.sum_raw.size() == w.node_count &&
+                        w.e_src_raw.size() == w.node_count && w.e_dst_raw.size() == w.node_count &&
+                        w.e_src.size() == w.node_count && w.e_dst.size() == w.node_count &&
                         w.weighted_edge_features.size() == w.edge_count && w.aggregate_pre_activation.size() == w.node_count,
                     "real mechanism witness vectors have inconsistent lengths");
             const auto graphs = w.node_ptr.size() - 1;
@@ -395,6 +397,9 @@ namespace gatzk::mechanism
                             "real mechanism H-prime field does not match its quantized integer");
                 require(algebra::FieldElement::from_signed(w.sum_raw[node]) == w.sum[node],
                         "real mechanism Sum field does not match its quantized integer");
+                require(algebra::FieldElement::from_signed(w.e_src_raw[node]) == w.e_src[node] &&
+                            algebra::FieldElement::from_signed(w.e_dst_raw[node]) == w.e_dst[node],
+                        "real mechanism attention scores differ from the quantized integers");
             }
             for (std::size_t edge = 0; edge < w.edge_count; ++edge)
             {
@@ -436,7 +441,7 @@ namespace gatzk::mechanism
             require(sum_check == w.sum && aggregate_check == w.aggregate_pre_activation,
                     "real mechanism denominator or pre-activation aggregate is inconsistent with the edge witness");
             std::vector<std::uint8_t> out{'G','Z','K','R','E','A','L','1'};
-            append_u32(out, 1);
+            append_u32(out, 2);
             for (const auto *text : {&input.dataset, &input.input_preprocess_id, &input.model_arch_id, &input.model_param_id,
                                      &input.quant_cfg_id, &input.static_table_id, &input.config_sha256, &input.checkpoint_bundle_sha256,
                                      &input.source_manifest_sha256})
@@ -466,6 +471,9 @@ namespace gatzk::mechanism
                 for (const auto value : row)
                     append_i64(out, value);
             }
+            for (const auto *scores : {&w.e_src_raw, &w.e_dst_raw})
+                for (const auto value : *scores)
+                    append_i64(out, value);
             append_u64(out, w.u_raw.size());
             for (const auto value : w.u_raw)
                 append_i64(out, value);
@@ -503,7 +511,8 @@ namespace gatzk::mechanism
             if (bytes.size() < magic.size() || !std::equal(magic.begin(), magic.end(), bytes.begin()))
                 throw std::runtime_error("real mechanism input bundle magic is invalid");
             offset += magic.size();
-            if (read_u32(bytes, offset) != 1)
+            const auto version = read_u32(bytes, offset);
+            if (version != 1 && version != 2)
                 throw std::runtime_error("unsupported real mechanism input bundle version");
             RealMechanismInput out;
             out.dataset = read_string(bytes, offset);
@@ -551,6 +560,20 @@ namespace gatzk::mechanism
                     const auto raw = read_i64(bytes, offset);
                     w.h_prime_raw[node][lane] = raw;
                     w.h_prime[node][lane] = algebra::FieldElement::from_signed(raw);
+                }
+            if (version == 2)
+                for (std::size_t node = 0; node < w.node_count; ++node)
+                {
+                    const auto raw = read_i64(bytes, offset);
+                    w.e_src_raw.push_back(raw);
+                    w.e_src.push_back(algebra::FieldElement::from_signed(raw));
+                }
+            if (version == 2)
+                for (std::size_t node = 0; node < w.node_count; ++node)
+                {
+                    const auto raw = read_i64(bytes, offset);
+                    w.e_dst_raw.push_back(raw);
+                    w.e_dst.push_back(algebra::FieldElement::from_signed(raw));
                 }
             if (read_u64(bytes, offset) != w.edge_count)
                 throw std::runtime_error("real mechanism input U edge count mismatch");
@@ -691,6 +714,8 @@ namespace gatzk::mechanism
             const auto &w = input.witness;
             if (width == 0 || width > w.width)
                 throw std::runtime_error("mechanism width exceeds the real first-head witness width");
+            if (uses_integer_numerator(variant) && (w.e_src.size() != w.node_count || w.e_dst.size() != w.node_count))
+                throw std::runtime_error("integer mechanism requires a real-input bundle with both attention score columns");
             std::vector<std::uint8_t> bytes;
             append_string(bytes, uses_integer_numerator(variant) ? "zkgat-integer-numerator-pair" : "zkgat-real-mechanism-pair-v1");
             append_string(bytes, to_string(mechanism));
@@ -722,6 +747,8 @@ namespace gatzk::mechanism
                 for (const auto &value : w.u)
                     append_field(bytes, value);
                 for (const auto &value : w.sum)
+                    append_field(bytes, value);
+                for (const auto &value : w.e_src)
                     append_field(bytes, value);
                 for (std::size_t node = 0; node < w.node_count; ++node)
                     for (std::size_t lane = 0; lane < width; ++lane)

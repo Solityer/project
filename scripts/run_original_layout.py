@@ -36,7 +36,7 @@ def read_config(path):
     return config
 
 
-def check_graph(dataset, config):
+def check_graph(dataset, config, inventory=None):
     nodes, expected_edges, features, classes, components = GEOMETRY[dataset]
     cache = ROOT / config["cache_root"] / dataset
     meta = read_config(cache / "meta.cfg")
@@ -52,6 +52,7 @@ def check_graph(dataset, config):
         or any(left >= right for left, right in zip(boundaries, boundaries[1:]))):
         raise ValueError(f"{cache} has invalid component boundaries")
     edges = set()
+    raw_edges = raw_loops = 0
     with (cache / "edges.txt").open(encoding="ascii") as stream:
         for row, line in enumerate(stream, 1):
             values = [int(value) for value in line.split()]
@@ -60,17 +61,29 @@ def check_graph(dataset, config):
                     and boundaries[graph] <= target < boundaries[graph + 1]):
                 raise ValueError(f"{cache}/edges.txt:{row} crosses a component or goes outside the graph")
             edges.add((source, target))
+            raw_edges += 1
+            raw_loops += source == target
     existing_loops = sum(source == target for source, target in edges)
     actual_edges = len(edges) + nodes - existing_loops
     if actual_edges != expected_edges:
-        raise ValueError(f"{cache} has {actual_edges} normalized edges, expected {expected_edges} (§12.2). "
-                         f"Distinct cached edges: {len(edges)}. Existing self-loops: {existing_loops}.")
+        reason = (" The original registered PPI edge inventory and matching checkpoint provenance are missing."
+                  if dataset == "ppi" else "")
+        raise ValueError(f"{cache}: {raw_edges} input rows, {raw_loops} existing self-loop rows, "
+                         f"{actual_edges} edges after native normalization, {expected_edges} registered (§12.2).{reason}")
+    if inventory is not None:
+        degrees = [1] * nodes
+        for source, target in edges:
+            if source != target:
+                degrees[target] += 1
+        inventory.update(nodes=nodes, edges=actual_edges, input_width=features, classes=classes, graphs=components,
+                         input_rows=raw_edges, input_self_loops=raw_loops, mean_in_degree=actual_edges / nodes,
+                         max_in_degree=max(degrees), cache=str(cache), input_preprocess_id=meta["input_preprocess_id"])
     inputs = (("features.npy", "labels_multi.npy", "node_ptr.txt") if dataset == "ppi" else
               ("features.npy", "labels.txt") if dataset == "ogbn_arxiv" else ("features.txt", "labels.txt"))
     return [cache / member for member in inputs]
 
 
-def preflight(dataset, config_path, binary):
+def preflight(dataset, config_path, binary, graph_inventory=None):
     config = read_config(config_path)
     if config["dataset"] != dataset:
         raise ValueError(f"{config_path} does not identify {dataset}")
@@ -91,7 +104,7 @@ def preflight(dataset, config_path, binary):
     files = [checkpoint / name for name in ("manifest.json", "tensors.npz", "tensors.txt")]
     files.extend((srs / "srs_manifest.json", registry))
     try:
-        files.extend(check_graph(dataset, config))
+        files.extend(check_graph(dataset, config, graph_inventory))
     except (OSError, KeyError, ValueError) as error:
         blockers.append(f"graph preflight: {error}")
     blockers.extend(f"missing file: {path}" for path in files if not path.is_file())

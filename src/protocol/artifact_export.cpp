@@ -279,6 +279,11 @@ namespace gatzk::protocol
                 {"security_budget", proof.public_metadata.security_budget},
                 {"public_output", proof.public_metadata.public_output},
             });
+            if (util::uses_integer_numerator_layout(proof.public_metadata.binding_mode))
+            {
+                entries.emplace("feature_folding", verifier_context.config.feature_folding ? "true" : "false");
+                entries.emplace("shared_neighborhood", verifier_context.config.shared_neighborhood ? "true" : "false");
+            }
         };
         auto benchmark_backend_label = [&]() { return metrics.compute_backend_name == "cuda_hotspots" ? std::string("gpu") : std::string("cpu"); };
         if (!validate_verifier_context(verifier_context) || verifier_context.trusted_registry_digest.empty() ||
@@ -512,6 +517,7 @@ namespace gatzk::protocol
             {"formal_time_sum_ms", format_double(metrics.formal_time_sum_ms)},
             {"non_formal_overhead_ms", format_double(metrics.non_formal_overhead_ms)},
             {"reference_forward_ms", format_double(metrics.reference_forward_ms)},
+            {"plain_reference_time_ms", format_double(metrics.reference_forward_ms)},
             {"payload_audit_ms", format_double(metrics.payload_audit_ms)},
             {"reference_consistency_ms", format_double(metrics.reference_consistency_ms)},
             {"tamper_tests_ms", format_double(metrics.tamper_tests_ms)},

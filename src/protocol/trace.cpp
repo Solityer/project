@@ -5744,7 +5744,7 @@ namespace gatzk::protocol
                     throw std::runtime_error("dynamic commitment is missing from ProofSchema: " + label);
             }
             trace.commitment_order = canonical_commitment_order;
-            const auto replayed_pre_quotient = replay_challenges(context, trace.commitments, {}, &trace.public_metadata);
+            const auto replayed_pre_quotient = replay_challenges(context, trace.commitments, {}, &trace.public_metadata, trace.pi_bind.get());
             for (const auto &[label, value] : trace.challenges)
             {
                 if (label == "alpha_quot")
@@ -5780,7 +5780,10 @@ namespace gatzk::protocol
                     sources[edge] = edges[edge].src;
                     destinations[edge] = edges[edge].dst;
                 }
+                const auto plain_started = Clock::now();
                 auto integer_reference = independent_quantized_reference_forward(context, sources, destinations);
+                if (metrics != nullptr)
+                    metrics->reference_forward_ms = elapsed_ms(plain_started, Clock::now());
                 auto floating_reference = model::forward_note_style(context.local.features_fp, edges, context.model, nullptr);
                 return std::pair{std::move(integer_reference), std::move(floating_reference.Y)};
             }();
@@ -6549,6 +6552,7 @@ namespace gatzk::protocol
                                 values[row][lane] = FieldElement::from_signed(element / scale_signed);
                             }
                     });
+                    add_dynamic_commitment_batch(trace, {matrix_commitment_only_spec(name, values)}, context.kzg, keep_trace_payloads, metrics);
                     commit_canonical_matrix(*matrix, values);
                 };
                 const auto &scales = context.config.quantization;
@@ -6651,11 +6655,13 @@ namespace gatzk::protocol
                                                  shared_compact_column_spec(prefix + "Sum_edge", forward_artifacts, sum_edge, domains.edge),
                                                  shared_compact_column_spec(prefix + "inv", forward_artifacts, inv, domains.n),
                                                  shared_compact_column_spec(prefix + "inv_edge", forward_artifacts, inv_edge, domains.edge),
-                                                 shared_compact_column_spec(prefix + "alpha", forward_artifacts, alpha, domains.edge),
                                                  matrix_commitment_only_spec(prefix + "H_agg_pre", h_agg_pre),
                                                  matrix_commitment_only_spec(prefix + "H_agg", h_agg),
                                              },
                                              context.kzg, keep_trace_payloads, metrics);
+                if (!integer_numerator)
+                    add_dynamic_commitment_batch(trace, {shared_compact_column_spec(prefix + "alpha", forward_artifacts, alpha, domains.edge)},
+                                                 context.kzg, keep_trace_payloads, metrics);
 
                 append_external_mask(prefix + "E_src", hidden_score_mask_label(layer_index, local_head_index, "src"));
                 append_external_mask(prefix + "E_dst", hidden_score_mask_label(layer_index, local_head_index, "dst"));
@@ -6999,27 +7005,12 @@ namespace gatzk::protocol
                 auto r_exp = std::move(exp_round.accumulator);
                 stage_start = Clock::now();
 
-                auto widehat_v_pre_star = std::make_shared<std::vector<FieldElement>>(domains.edge->size, FieldElement::zero());
-
-                parallel_for_ranges(n_edges, 128,
-                                    [&](std::size_t begin, std::size_t end)
-                                    {
-                                        for (std::size_t k = begin; k < end; ++k)
-                                        {
-                                            (*widehat_v_pre_star)[k] = alpha[k] * h_star_edge[k];
-                                        }
-                                    });
-
-                add_metric(metrics != nullptr ? &metrics->hidden_softmax_chain_trace_ms : nullptr, stage_start);
-
                 add_dynamic_commitment_batch(trace,
                                              {
                                                  column_spec(prefix + "J_tbl_exp", std::move(j_exp.table), domains.edge),
                                                  column_spec(prefix + "J_qry_exp", std::move(j_exp.query), domains.edge),
                                                  column_spec(prefix + "R_exp", std::move(r_exp), domains.edge),
                                                  shared_compact_column_spec(prefix + "H_agg_pre_star", compressed, h_agg_pre_star, domains.n),
-                                                 shared_compact_column_spec(prefix + "H_agg_pre_star_edge", compressed, h_agg_pre_star_edge, domains.edge),
-                                                 column_spec(prefix + "widehat_v_pre_star", widehat_v_pre_star, domains.edge),
                                              },
                                              context.kzg, keep_trace_payloads, metrics);
 
@@ -7030,18 +7021,32 @@ namespace gatzk::protocol
                     transcript.absorb_commitment(label, trace.commitments.at(label).point);
                 }
 
-                for (const auto *suffix : {
-                         "Sum",
-                         "Sum_edge",
-                         "H_agg_pre_star",
-                         "H_agg_pre_star_edge",
-                         "widehat_v_pre_star",
-                     })
+                std::shared_ptr<std::vector<FieldElement>> widehat_v_pre_star;
+                if (!integer_numerator)
                 {
-                    const auto label = prefix + suffix;
+                    widehat_v_pre_star = std::make_shared<std::vector<FieldElement>>(domains.edge->size, FieldElement::zero());
 
-                    transcript.absorb_commitment(label, trace.commitments.at(label).point);
+                    parallel_for_ranges(n_edges, 128,
+                                        [&](std::size_t begin, std::size_t end)
+                                        {
+                                            for (std::size_t k = begin; k < end; ++k)
+                                            {
+                                                (*widehat_v_pre_star)[k] = alpha[k] * h_star_edge[k];
+                                            }
+                                        });
+
+                    add_metric(metrics != nullptr ? &metrics->hidden_softmax_chain_trace_ms : nullptr, stage_start);
+
+                    add_dynamic_commitment_batch(trace,
+                                                 {shared_compact_column_spec(prefix + "H_agg_pre_star_edge", compressed, h_agg_pre_star_edge, domains.edge),
+                                                  column_spec(prefix + "widehat_v_pre_star", widehat_v_pre_star, domains.edge)},
+                                                 context.kzg, keep_trace_payloads, metrics);
                 }
+                for (const auto *suffix : {"Sum", "Sum_edge", "H_agg_pre_star"})
+                    transcript.absorb_commitment(prefix + suffix, trace.commitments.at(prefix + suffix).point);
+                if (!integer_numerator)
+                    for (const auto *suffix : {"H_agg_pre_star_edge", "widehat_v_pre_star"})
+                        transcript.absorb_commitment(prefix + suffix, trace.commitments.at(prefix + suffix).point);
 
                 stage_start = Clock::now();
                 auto s_max = build_first_zero_group_selector(delta, edge_groups_by_dst, domains.edge->size);
@@ -7051,25 +7056,6 @@ namespace gatzk::protocol
                 stage_start = Clock::now();
                 const auto c_max = cached_state_vector([&]() { return build_max_counter_state(s_max, q_new, enable_single_graph_selector_shortcut); });
                 add_metric(metrics != nullptr ? &metrics->state_machine_trace_ms : nullptr, stage_start);
-
-            const auto lambda_psq = transcript.challenge(challenge("lambda_psq_h"));
-
-            trace.challenges[challenge("lambda_psq_h")] = lambda_psq;
-
-            stage_start = Clock::now();
-
-            auto w_psq = build_weighted_sum(u, lambda_psq, *widehat_v_pre_star, domains.edge->size);
-            auto t_psq = std::make_shared<std::vector<FieldElement>>(n_nodes, FieldElement::zero());
-            for (std::size_t i = 0; i < n_nodes; ++i)
-            {
-                (*t_psq)[i] = sum[i] + lambda_psq * h_agg_pre_star[i];
-            }
-            const auto t_psq_edge = std::make_shared<std::vector<FieldElement>>(build_group_target(*t_psq, edges, domains.edge->size));
-            add_metric(metrics != nullptr ? &metrics->hidden_softmax_chain_trace_ms : nullptr, stage_start);
-            stage_start = Clock::now();
-            const auto psq = cached_state_vector([&]() { return build_group_prefix_state(w_psq, q_new, enable_single_graph_selector_shortcut); });
-            add_metric(metrics != nullptr ? &metrics->psq_trace_ms : nullptr, stage_start);
-            add_metric(metrics != nullptr ? &metrics->state_machine_trace_ms : nullptr, stage_start);
 
             add_dynamic_commitment_batch(trace,
                                          {
@@ -7087,98 +7073,125 @@ namespace gatzk::protocol
                                              shared_column_spec(prefix + "Acc_star", star_binding, star_binding->acc, domains.d),
                                              column_spec(prefix + "s_max", std::move(s_max), domains.edge),
                                              column_spec(prefix + "C_max", c_max, domains.edge),
-                                             deferred_linear_column_spec(prefix + "w_psq", std::move(w_psq), domains.edge,
-                                                                         {
-                                                                             linear_label_term(prefix + "U", FieldElement::one()),
-                                                                             linear_label_term(prefix + "widehat_v_pre_star", lambda_psq),
-                                                                         }),
-                                             deferred_linear_compact_column_spec(prefix + "T_psq", t_psq, domains.n,
-                                                                                 {
-                                                                                     linear_label_term(prefix + "Sum", FieldElement::one()),
-                                                                                     linear_label_term(prefix + "H_agg_pre_star", lambda_psq),
-                                                                                 }),
-                                             deferred_linear_compact_column_spec(prefix + "T_psq_edge", t_psq_edge, domains.edge,
-                                                                                 {
-                                                                                     linear_label_term(prefix + "Sum_edge", FieldElement::one()),
-                                                                                     linear_label_term(prefix + "H_agg_pre_star_edge", lambda_psq),
-                                                                                 }),
-                                             column_spec(prefix + "PSQ", psq, domains.edge),
                                              shared_compact_column_spec(prefix + "H_agg_star", compressed, h_agg_star, domains.n),
                                              shared_compact_column_spec(prefix + "H_agg_star_edge", compressed, h_agg_star_edge, domains.edge),
                                          },
                                          context.kzg, keep_trace_payloads, metrics);
-            forward_artifacts->release_hidden_psq_vectors(layer_index, local_head_index);
-            forward_artifacts->report_live_bytes("hidden-l" + std::to_string(layer_index) + "-h" + std::to_string(local_head_index) + "-psq-committed");
             append_external_mask(prefix + "H_agg_pre_star", external_mask_label(prefix + "H_agg_pre_star"));
             append_external_mask(prefix + "H_agg_star", external_mask_label(prefix + "H_agg_star"));
 
-            transcript.absorb_commitment(prefix + "T_psq", trace.commitments.at(prefix + "T_psq").point);
-            transcript.absorb_commitment(prefix + "T_psq_edge", trace.commitments.at(prefix + "T_psq_edge").point);
-            const auto eta_t = transcript.challenge(challenge("eta_t_h"));
-            trace.challenges[challenge("eta_t_h")] = eta_t;
-            const auto eta_t_powers = powers(eta_t, 2);
-            std::vector<FieldElement> t_table(n_nodes, FieldElement::zero());
-            std::vector<FieldElement> t_query(n_edges, FieldElement::zero());
-            for (std::size_t i = 0; i < n_nodes; ++i)
+            if (!integer_numerator)
             {
-                t_table[i] = absolute_id_fields[i] + eta_t_powers[1] * (*t_psq)[i];
-            }
-            for (std::size_t k = 0; k < n_edges; ++k)
-            {
-                t_query[k] = edge_dst_fields[k] + eta_t_powers[1] * (*t_psq_edge)[k];
-            }
-            auto t_table_padded = padded_column(t_table, domains.n->size);
-            auto t_query_padded = padded_column(t_query, domains.edge->size);
-            auto t_multiplicity_padded = padded_column(dst_multiplicity_template, domains.n->size);
-            add_dynamic_commitment_batch(
-                trace,
+                const auto lambda_psq = transcript.challenge(challenge("lambda_psq_h"));
+
+                trace.challenges[challenge("lambda_psq_h")] = lambda_psq;
+
+                stage_start = Clock::now();
+
+                auto w_psq = build_weighted_sum(u, lambda_psq, *widehat_v_pre_star, domains.edge->size);
+                auto t_psq = std::make_shared<std::vector<FieldElement>>(n_nodes, FieldElement::zero());
+                for (std::size_t i = 0; i < n_nodes; ++i)
                 {
-                    deferred_linear_column_spec(prefix + "Table_t", t_table_padded, domains.n,
-                                                {
-                                                    linear_commitment_term(context.public_commitments.at("P_I"), FieldElement::one()),
-                                                    linear_label_term(prefix + "T_psq", eta_t_powers[1]),
-                                                }),
-                    deferred_linear_column_spec(prefix + "Query_t", t_query_padded, domains.edge,
-                                                {
-                                                    linear_commitment_term(context.public_commitments.at("P_dst"), FieldElement::one()),
-                                                    linear_label_term(prefix + "T_psq_edge", eta_t_powers[1]),
-                                                }),
-                    column_spec(prefix + "m_t", t_multiplicity_padded, domains.n),
-                },
-                context.kzg, keep_trace_payloads, metrics);
-            for (const auto *suffix : {"Table_t", "Query_t", "m_t"})
-            {
-                const auto label = prefix + suffix;
-                transcript.absorb_commitment(label, trace.commitments.at(label).point);
-            }
-            const auto beta_t = transcript.challenge(challenge("beta_t_h"));
-            trace.challenges[challenge("beta_t_h")] = beta_t;
-            const auto t_route = cached_route_trace(
-                [&]()
+                    (*t_psq)[i] = sum[i] + lambda_psq * h_agg_pre_star[i];
+                }
+                const auto t_psq_edge = std::make_shared<std::vector<FieldElement>>(build_group_target(*t_psq, edges, domains.edge->size));
+                add_metric(metrics != nullptr ? &metrics->hidden_softmax_chain_trace_ms : nullptr, stage_start);
+                stage_start = Clock::now();
+                const auto psq = cached_state_vector([&]() { return build_group_prefix_state(w_psq, q_new, enable_single_graph_selector_shortcut); });
+                add_metric(metrics != nullptr ? &metrics->psq_trace_ms : nullptr, stage_start);
+                add_metric(metrics != nullptr ? &metrics->state_machine_trace_ms : nullptr, stage_start);
+
+                add_dynamic_commitment_batch(trace,
+                                             {
+                                                 deferred_linear_column_spec(prefix + "w_psq", std::move(w_psq), domains.edge,
+                                                                             {
+                                                                                 linear_label_term(prefix + "U", FieldElement::one()),
+                                                                                 linear_label_term(prefix + "widehat_v_pre_star", lambda_psq),
+                                                                             }),
+                                                 deferred_linear_compact_column_spec(prefix + "T_psq", t_psq, domains.n,
+                                                                                     {
+                                                                                         linear_label_term(prefix + "Sum", FieldElement::one()),
+                                                                                         linear_label_term(prefix + "H_agg_pre_star", lambda_psq),
+                                                                                     }),
+                                                 deferred_linear_compact_column_spec(prefix + "T_psq_edge", t_psq_edge, domains.edge,
+                                                                                     {
+                                                                                         linear_label_term(prefix + "Sum_edge", FieldElement::one()),
+                                                                                         linear_label_term(prefix + "H_agg_pre_star_edge", lambda_psq),
+                                                                                     }),
+                                                 column_spec(prefix + "PSQ", psq, domains.edge),
+                                             },
+                                             context.kzg, keep_trace_payloads, metrics);
+                transcript.absorb_commitment(prefix + "T_psq", trace.commitments.at(prefix + "T_psq").point);
+                transcript.absorb_commitment(prefix + "T_psq_edge", trace.commitments.at(prefix + "T_psq_edge").point);
+                const auto eta_t = transcript.challenge(challenge("eta_t_h"));
+                trace.challenges[challenge("eta_t_h")] = eta_t;
+                const auto eta_t_powers = powers(eta_t, 2);
+                std::vector<FieldElement> t_table(n_nodes, FieldElement::zero());
+                std::vector<FieldElement> t_query(n_edges, FieldElement::zero());
+                for (std::size_t i = 0; i < n_nodes; ++i)
                 {
-                    return build_route_trace_from_padded(std::move(t_table_padded), std::move(t_query_padded), std::move(t_multiplicity_padded), n_nodes,
-                                                         n_edges, domains.n, domains.edge, beta_t);
-                });
-            add_dynamic_commitment_batch(trace,
-                                         {
-                                             shared_column_spec(prefix + "J_t_node", t_route, t_route->node_inverse, domains.n),
-                                             shared_column_spec(prefix + "J_t_edge", t_route, t_route->edge_inverse, domains.edge),
-                                             shared_column_spec(prefix + "R_t_node", t_route, t_route->node_acc, domains.n),
-                                             shared_column_spec(prefix + "R_t", t_route, t_route->edge_acc, domains.edge),
-                                         },
-                                         context.kzg, keep_trace_payloads, metrics);
-            for (const auto *suffix : {"J_t_node", "J_t_edge", "R_t_node", "R_t"})
-            {
-                const auto label = prefix + suffix;
-                transcript.absorb_commitment(label, trace.commitments.at(label).point);
-            }
+                    t_table[i] = absolute_id_fields[i] + eta_t_powers[1] * (*t_psq)[i];
+                }
+                for (std::size_t k = 0; k < n_edges; ++k)
+                {
+                    t_query[k] = edge_dst_fields[k] + eta_t_powers[1] * (*t_psq_edge)[k];
+                }
+                auto t_table_padded = padded_column(t_table, domains.n->size);
+                auto t_query_padded = padded_column(t_query, domains.edge->size);
+                auto t_multiplicity_padded = padded_column(dst_multiplicity_template, domains.n->size);
+                add_dynamic_commitment_batch(
+                    trace,
+                    {
+                        deferred_linear_column_spec(prefix + "Table_t", t_table_padded, domains.n,
+                                                    {
+                                                        linear_commitment_term(context.public_commitments.at("P_I"), FieldElement::one()),
+                                                        linear_label_term(prefix + "T_psq", eta_t_powers[1]),
+                                                    }),
+                        deferred_linear_column_spec(prefix + "Query_t", t_query_padded, domains.edge,
+                                                    {
+                                                        linear_commitment_term(context.public_commitments.at("P_dst"), FieldElement::one()),
+                                                        linear_label_term(prefix + "T_psq_edge", eta_t_powers[1]),
+                                                    }),
+                        column_spec(prefix + "m_t", t_multiplicity_padded, domains.n),
+                    },
+                    context.kzg, keep_trace_payloads, metrics);
+                for (const auto *suffix : {"Table_t", "Query_t", "m_t"})
+                {
+                    const auto label = prefix + suffix;
+                    transcript.absorb_commitment(label, trace.commitments.at(label).point);
+                }
+                const auto beta_t = transcript.challenge(challenge("beta_t_h"));
+                trace.challenges[challenge("beta_t_h")] = beta_t;
+                const auto t_route = cached_route_trace(
+                    [&]()
+                    {
+                        return build_route_trace_from_padded(std::move(t_table_padded), std::move(t_query_padded), std::move(t_multiplicity_padded), n_nodes,
+                                                             n_edges, domains.n, domains.edge, beta_t);
+                    });
+                add_dynamic_commitment_batch(trace,
+                                             {
+                                                 shared_column_spec(prefix + "J_t_node", t_route, t_route->node_inverse, domains.n),
+                                                 shared_column_spec(prefix + "J_t_edge", t_route, t_route->edge_inverse, domains.edge),
+                                                 shared_column_spec(prefix + "R_t_node", t_route, t_route->node_acc, domains.n),
+                                                 shared_column_spec(prefix + "R_t", t_route, t_route->edge_acc, domains.edge),
+                                             },
+                                             context.kzg, keep_trace_payloads, metrics);
+                for (const auto *suffix : {"J_t_node", "J_t_edge", "R_t_node", "R_t"})
+                {
+                    const auto label = prefix + suffix;
+                    transcript.absorb_commitment(label, trace.commitments.at(label).point);
+                }
 
 
+            }
+            forward_artifacts->release_hidden_psq_vectors(layer_index, local_head_index);
+            forward_artifacts->report_live_bytes("hidden-l" + std::to_string(layer_index) + "-h" + std::to_string(local_head_index) + "-psq-committed");
                 std::vector<FieldElement> sum_flat(domains.edge->size, FieldElement::zero());
                 std::vector<FieldElement> agg_pre_flat(domains.edge->size, FieldElement::zero());
                 std::vector<FieldElement> agg_num_flat(domains.edge->size, FieldElement::zero());
                 std::vector<FieldElement> elu_in_flat(domains.edge->size, FieldElement::zero());
                 std::vector<FieldElement> agg_flat(domains.edge->size, FieldElement::zero());
+                const auto *numerator = integer_numerator ? canonical_matrix_sources.at(prefix + "J") : nullptr;
                 for (std::size_t node = 0; node < n_nodes; ++node)
                 {
                     for (std::size_t col = 0; col < head_dim; ++col)
@@ -7186,7 +7199,7 @@ namespace gatzk::protocol
                         const auto flat_index = node * head_dim + col;
                         sum_flat[flat_index] = sum[node];
                         agg_pre_flat[flat_index] = h_agg_pre[node][col];
-                        agg_num_flat[flat_index] = sum[node] * h_agg_pre[node][col];
+                        agg_num_flat[flat_index] = numerator != nullptr ? (*numerator)[node][col] : sum[node] * h_agg_pre[node][col];
                         elu_in_flat[flat_index] = h_agg_pre_lookup[node][col];
                         agg_flat[flat_index] = h_agg[node][col];
                     }
@@ -7611,11 +7624,13 @@ namespace gatzk::protocol
                                                  shared_compact_column_spec(prefix + "Sum_edge", forward_artifacts, out_sum_edge, domains.edge),
                                                  shared_compact_column_spec(prefix + "inv", forward_artifacts, out_inv, domains.n),
                                                  shared_compact_column_spec(prefix + "inv_edge", forward_artifacts, out_inv_edge, domains.edge),
-                                                 shared_compact_column_spec(prefix + "alpha", forward_artifacts, out_alpha, domains.edge),
                                                  matrix_commitment_only_spec(y_lin_label, y_lin_matrix),
                                                  matrix_commitment_only_spec(y_label, y_matrix),
                                              },
                                              context.kzg, keep_trace_payloads, metrics);
+                if (!integer_numerator)
+                    add_dynamic_commitment_batch(trace, {shared_compact_column_spec(prefix + "alpha", forward_artifacts, out_alpha, domains.edge)},
+                                                 context.kzg, keep_trace_payloads, metrics);
 
                 append_external_mask(prefix + "E_src", output_score_mask_label(head_index, "src"));
                 append_external_mask(prefix + "E_dst", output_score_mask_label(head_index, "dst"));
@@ -7858,150 +7873,144 @@ namespace gatzk::protocol
                 forward_artifacts->release_output_delta_vector(head_index);
                 forward_artifacts->report_live_bytes("output-h" + std::to_string(head_index) + "-delta-consumed");
 
-                auto widehat_y_star = std::make_shared<std::vector<FieldElement>>(domains.edge->size, FieldElement::zero());
+                add_dynamic_commitment_batch(trace,
+                                             {
+                                                 shared_compact_column_spec(prefix + "Y_star", compressed, y_star, domains.n),
+                                                 shared_compact_column_spec(prefix + "Y_star_edge", compressed, y_star_edge, domains.edge),
+                                             },
+                                             context.kzg, keep_trace_payloads, metrics);
 
+                for (const auto *suffix : {"Sum", "Sum_edge", "Y_star", "Y_star_edge"})
+                    transcript.absorb_commitment(prefix + suffix, trace.commitments.at(prefix + suffix).point);
+                add_dynamic_commitment_batch(trace, {column_spec(prefix + "s_max", std::move(out_s_max), domains.edge),
+                                                     column_spec(prefix + "C_max", out_c_max, domains.edge)},
+                                             context.kzg, keep_trace_payloads, metrics);
+            append_external_mask(prefix + "Y_star", external_mask_label(prefix + "Y_star"));
+
+                if (!integer_numerator)
+                {
+                    auto widehat_y_star = std::make_shared<std::vector<FieldElement>>(domains.edge->size, FieldElement::zero());
+
+                    parallel_for_ranges(n_edges, 128,
+                                        [&](std::size_t begin, std::size_t end)
+                                        {
+                                            for (std::size_t k = begin; k < end; ++k)
+                                            {
+                                                (*widehat_y_star)[k] = out_alpha[k] * y_prime_star_edge[k];
+                                            }
+                                        });
+
+                    add_dynamic_commitment_batch(trace, {column_spec(prefix + "widehat_y_star", widehat_y_star, domains.edge)},
+                                                 context.kzg, keep_trace_payloads, metrics);
+                    transcript.absorb_commitment(prefix + "widehat_y_star", trace.commitments.at(prefix + "widehat_y_star").point);
+                const auto lambda_out = transcript.challenge(output_challenge_name("lambda_out", head_index));
+
+                trace.challenges[output_challenge_name("lambda_out", head_index)] = lambda_out;
+
+                auto w_out = build_weighted_sum(out_u, lambda_out, *widehat_y_star, domains.edge->size);
+                auto t_out = std::make_shared<std::vector<FieldElement>>(n_nodes, FieldElement::zero());
+                parallel_for_ranges(n_nodes, 64,
+                                    [&](std::size_t begin, std::size_t end)
+                                    {
+                                        for (std::size_t i = begin; i < end; ++i)
+                                        {
+                                            (*t_out)[i] = out_sum[i] + lambda_out * y_star[i];
+                                        }
+                                    });
+                const auto t_out_edge = std::make_shared<std::vector<FieldElement>>(build_group_target(*t_out, edges, domains.edge->size));
+                const auto psq_out = cached_state_vector([&]() { return build_group_prefix_state(w_out, q_new, enable_single_graph_selector_shortcut); });
+                add_dynamic_commitment_batch(trace,
+                                             {
+                                                 deferred_linear_column_spec(prefix + "w", std::move(w_out), domains.edge,
+                                                                             {
+                                                                                 linear_label_term(prefix + "U", FieldElement::one()),
+                                                                                 linear_label_term(prefix + "widehat_y_star", lambda_out),
+                                                                             }),
+                                                 deferred_linear_compact_column_spec(prefix + "T", t_out, domains.n,
+                                                                                     {
+                                                                                         linear_label_term(prefix + "Sum", FieldElement::one()),
+                                                                                         linear_label_term(prefix + "Y_star", lambda_out),
+                                                                                     }),
+                                                 deferred_linear_compact_column_spec(prefix + "T_edge", t_out_edge, domains.edge,
+                                                                                     {
+                                                                                         linear_label_term(prefix + "Sum_edge", FieldElement::one()),
+                                                                                         linear_label_term(prefix + "Y_star_edge", lambda_out),
+                                                                                     }),
+                                                 column_spec(prefix + "PSQ", psq_out, domains.edge),
+                                             },
+                                             context.kzg, keep_trace_payloads, metrics);
+                transcript.absorb_commitment(prefix + "T", trace.commitments.at(prefix + "T").point);
+                transcript.absorb_commitment(prefix + "T_edge", trace.commitments.at(prefix + "T_edge").point);
+                const auto eta_t_out = transcript.challenge(output_challenge_name("eta_t_out", head_index));
+                trace.challenges[output_challenge_name("eta_t_out", head_index)] = eta_t_out;
+                const auto eta_t_out_powers = powers(eta_t_out, 2);
+                std::vector<FieldElement> out_t_table(n_nodes, FieldElement::zero());
+                std::vector<FieldElement> out_t_query(n_edges, FieldElement::zero());
+                parallel_for_ranges(n_nodes, 64,
+                                    [&](std::size_t begin, std::size_t end)
+                                    {
+                                        for (std::size_t i = begin; i < end; ++i)
+                                        {
+                                            out_t_table[i] = absolute_id_fields[i] + eta_t_out_powers[1] * (*t_out)[i];
+                                        }
+                                    });
                 parallel_for_ranges(n_edges, 128,
                                     [&](std::size_t begin, std::size_t end)
                                     {
                                         for (std::size_t k = begin; k < end; ++k)
                                         {
-                                            (*widehat_y_star)[k] = out_alpha[k] * y_prime_star_edge[k];
+                                            out_t_query[k] = edge_dst_fields[k] + eta_t_out_powers[1] * (*t_out_edge)[k];
                                         }
                                     });
-
-                add_dynamic_commitment_batch(trace,
-                                             {
-                                                 shared_compact_column_spec(prefix + "Y_star", compressed, y_star, domains.n),
-                                                 shared_compact_column_spec(prefix + "Y_star_edge", compressed, y_star_edge, domains.edge),
-                                                 column_spec(prefix + "widehat_y_star", widehat_y_star, domains.edge),
-                                             },
-                                             context.kzg, keep_trace_payloads, metrics);
-
-                for (const auto *suffix : {
-                         "Sum",
-                         "Sum_edge",
-                         "Y_star",
-                         "Y_star_edge",
-                         "widehat_y_star",
-                     })
+                auto out_t_table_padded = padded_column(out_t_table, domains.n->size);
+                auto out_t_query_padded = padded_column(out_t_query, domains.edge->size);
+                auto out_t_multiplicity_padded = padded_column(dst_multiplicity_template, domains.n->size);
+                add_dynamic_commitment_batch(
+                    trace,
+                    {
+                        deferred_linear_column_spec(prefix + "Table_t", out_t_table_padded, domains.n,
+                                                    {
+                                                        linear_commitment_term(context.public_commitments.at("P_I"), FieldElement::one()),
+                                                        linear_label_term(prefix + "T", eta_t_out_powers[1]),
+                                                    }),
+                        deferred_linear_column_spec(prefix + "Query_t", out_t_query_padded, domains.edge,
+                                                    {
+                                                        linear_commitment_term(context.public_commitments.at("P_dst"), FieldElement::one()),
+                                                        linear_label_term(prefix + "T_edge", eta_t_out_powers[1]),
+                                                    }),
+                        column_spec(prefix + "m_t", out_t_multiplicity_padded, domains.n),
+                    },
+                    context.kzg, keep_trace_payloads, metrics);
+                for (const auto *suffix : {"Table_t", "Query_t", "m_t"})
                 {
                     const auto label = prefix + suffix;
-
+                    transcript.absorb_commitment(label, trace.commitments.at(label).point);
+                }
+                const auto beta_t_out = transcript.challenge(output_challenge_name("beta_t_out", head_index));
+                trace.challenges[output_challenge_name("beta_t_out", head_index)] = beta_t_out;
+                const auto out_t_route = cached_route_trace(
+                    [&]()
+                    {
+                        return build_route_trace_from_padded(std::move(out_t_table_padded), std::move(out_t_query_padded), std::move(out_t_multiplicity_padded),
+                                                             n_nodes, n_edges, domains.n, domains.edge, beta_t_out);
+                    });
+                add_dynamic_commitment_batch(trace,
+                                             {
+                                                 shared_column_spec(prefix + "J_t_node", out_t_route, out_t_route->node_inverse, domains.n),
+                                                 shared_column_spec(prefix + "J_t_edge", out_t_route, out_t_route->edge_inverse, domains.edge),
+                                                 shared_column_spec(prefix + "R_t_node", out_t_route, out_t_route->node_acc, domains.n),
+                                                 shared_column_spec(prefix + "R_t", out_t_route, out_t_route->edge_acc, domains.edge),
+                                             },
+                                             context.kzg, keep_trace_payloads, metrics);
+                for (const auto *suffix : {"J_t_node", "J_t_edge", "R_t_node", "R_t"})
+                {
+                    const auto label = prefix + suffix;
                     transcript.absorb_commitment(label, trace.commitments.at(label).point);
                 }
 
-
-            const auto lambda_out = transcript.challenge(output_challenge_name("lambda_out", head_index));
-
-            trace.challenges[output_challenge_name("lambda_out", head_index)] = lambda_out;
-
-            auto w_out = build_weighted_sum(out_u, lambda_out, *widehat_y_star, domains.edge->size);
-            auto t_out = std::make_shared<std::vector<FieldElement>>(n_nodes, FieldElement::zero());
-            parallel_for_ranges(n_nodes, 64,
-                                [&](std::size_t begin, std::size_t end)
-                                {
-                                    for (std::size_t i = begin; i < end; ++i)
-                                    {
-                                        (*t_out)[i] = out_sum[i] + lambda_out * y_star[i];
-                                    }
-                                });
-            const auto t_out_edge = std::make_shared<std::vector<FieldElement>>(build_group_target(*t_out, edges, domains.edge->size));
-            const auto psq_out = cached_state_vector([&]() { return build_group_prefix_state(w_out, q_new, enable_single_graph_selector_shortcut); });
-            add_dynamic_commitment_batch(trace,
-                                         {
-                                             column_spec(prefix + "s_max", std::move(out_s_max), domains.edge),
-                                             column_spec(prefix + "C_max", out_c_max, domains.edge),
-                                             deferred_linear_column_spec(prefix + "w", std::move(w_out), domains.edge,
-                                                                         {
-                                                                             linear_label_term(prefix + "U", FieldElement::one()),
-                                                                             linear_label_term(prefix + "widehat_y_star", lambda_out),
-                                                                         }),
-                                             deferred_linear_compact_column_spec(prefix + "T", t_out, domains.n,
-                                                                                 {
-                                                                                     linear_label_term(prefix + "Sum", FieldElement::one()),
-                                                                                     linear_label_term(prefix + "Y_star", lambda_out),
-                                                                                 }),
-                                             deferred_linear_compact_column_spec(prefix + "T_edge", t_out_edge, domains.edge,
-                                                                                 {
-                                                                                     linear_label_term(prefix + "Sum_edge", FieldElement::one()),
-                                                                                     linear_label_term(prefix + "Y_star_edge", lambda_out),
-                                                                                 }),
-                                             column_spec(prefix + "PSQ", psq_out, domains.edge),
-                                         },
-                                         context.kzg, keep_trace_payloads, metrics);
+                }
             forward_artifacts->release_output_psq_vectors(head_index);
             forward_artifacts->report_live_bytes("output-h" + std::to_string(head_index) + "-psq-committed");
-            append_external_mask(prefix + "Y_star", external_mask_label(prefix + "Y_star"));
-
-            transcript.absorb_commitment(prefix + "T", trace.commitments.at(prefix + "T").point);
-            transcript.absorb_commitment(prefix + "T_edge", trace.commitments.at(prefix + "T_edge").point);
-            const auto eta_t_out = transcript.challenge(output_challenge_name("eta_t_out", head_index));
-            trace.challenges[output_challenge_name("eta_t_out", head_index)] = eta_t_out;
-            const auto eta_t_out_powers = powers(eta_t_out, 2);
-            std::vector<FieldElement> out_t_table(n_nodes, FieldElement::zero());
-            std::vector<FieldElement> out_t_query(n_edges, FieldElement::zero());
-            parallel_for_ranges(n_nodes, 64,
-                                [&](std::size_t begin, std::size_t end)
-                                {
-                                    for (std::size_t i = begin; i < end; ++i)
-                                    {
-                                        out_t_table[i] = absolute_id_fields[i] + eta_t_out_powers[1] * (*t_out)[i];
-                                    }
-                                });
-            parallel_for_ranges(n_edges, 128,
-                                [&](std::size_t begin, std::size_t end)
-                                {
-                                    for (std::size_t k = begin; k < end; ++k)
-                                    {
-                                        out_t_query[k] = edge_dst_fields[k] + eta_t_out_powers[1] * (*t_out_edge)[k];
-                                    }
-                                });
-            auto out_t_table_padded = padded_column(out_t_table, domains.n->size);
-            auto out_t_query_padded = padded_column(out_t_query, domains.edge->size);
-            auto out_t_multiplicity_padded = padded_column(dst_multiplicity_template, domains.n->size);
-            add_dynamic_commitment_batch(
-                trace,
-                {
-                    deferred_linear_column_spec(prefix + "Table_t", out_t_table_padded, domains.n,
-                                                {
-                                                    linear_commitment_term(context.public_commitments.at("P_I"), FieldElement::one()),
-                                                    linear_label_term(prefix + "T", eta_t_out_powers[1]),
-                                                }),
-                    deferred_linear_column_spec(prefix + "Query_t", out_t_query_padded, domains.edge,
-                                                {
-                                                    linear_commitment_term(context.public_commitments.at("P_dst"), FieldElement::one()),
-                                                    linear_label_term(prefix + "T_edge", eta_t_out_powers[1]),
-                                                }),
-                    column_spec(prefix + "m_t", out_t_multiplicity_padded, domains.n),
-                },
-                context.kzg, keep_trace_payloads, metrics);
-            for (const auto *suffix : {"Table_t", "Query_t", "m_t"})
-            {
-                const auto label = prefix + suffix;
-                transcript.absorb_commitment(label, trace.commitments.at(label).point);
-            }
-            const auto beta_t_out = transcript.challenge(output_challenge_name("beta_t_out", head_index));
-            trace.challenges[output_challenge_name("beta_t_out", head_index)] = beta_t_out;
-            const auto out_t_route = cached_route_trace(
-                [&]()
-                {
-                    return build_route_trace_from_padded(std::move(out_t_table_padded), std::move(out_t_query_padded), std::move(out_t_multiplicity_padded),
-                                                         n_nodes, n_edges, domains.n, domains.edge, beta_t_out);
-                });
-            add_dynamic_commitment_batch(trace,
-                                         {
-                                             shared_column_spec(prefix + "J_t_node", out_t_route, out_t_route->node_inverse, domains.n),
-                                             shared_column_spec(prefix + "J_t_edge", out_t_route, out_t_route->edge_inverse, domains.edge),
-                                             shared_column_spec(prefix + "R_t_node", out_t_route, out_t_route->node_acc, domains.n),
-                                             shared_column_spec(prefix + "R_t", out_t_route, out_t_route->edge_acc, domains.edge),
-                                         },
-                                         context.kzg, keep_trace_payloads, metrics);
-            for (const auto *suffix : {"J_t_node", "J_t_edge", "R_t_node", "R_t"})
-            {
-                const auto label = prefix + suffix;
-                transcript.absorb_commitment(label, trace.commitments.at(label).point);
-            }
-
                 transcript.absorb_commitment(y_label, trace.commitments.at(y_label).point);
                 transcript.absorb_commitment(prefix + "Y_star", trace.commitments.at(prefix + "Y_star").point);
                 transcript.absorb_commitment(external_mask_label(prefix + "Y_star"), trace.commitments.at(external_mask_label(prefix + "Y_star")).point);
@@ -8143,6 +8152,7 @@ namespace gatzk::protocol
                 std::vector<FieldElement> output_sum_flat(domains.edge->size, FieldElement::zero());
                 std::vector<FieldElement> output_pre_field_flat(domains.edge->size, FieldElement::zero());
                 std::vector<FieldElement> output_agg_num_flat(domains.edge->size, FieldElement::zero());
+                const auto *numerator = integer_numerator ? canonical_matrix_sources.at(prefix + "J") : nullptr;
                 parallel_for_ranges(n_nodes, 32,
                                     [&](std::size_t begin, std::size_t end)
                                     {
@@ -8153,7 +8163,8 @@ namespace gatzk::protocol
                                                 const auto flat_index = node * n_classes + column;
                                                 output_sum_flat[flat_index] = out_sum[node];
                                                 output_pre_field_flat[flat_index] = y_lin_matrix[node][column];
-                                                output_agg_num_flat[flat_index] = out_sum[node] * y_lin_matrix[node][column];
+                                                output_agg_num_flat[flat_index] = numerator != nullptr ? (*numerator)[node][column]
+                                                                                                      : out_sum[node] * y_lin_matrix[node][column];
                                             }
                                         }
                                     });
@@ -8262,7 +8273,7 @@ namespace gatzk::protocol
                 {
                     auto &subproof = require_binding_subproof("bind:hidden:" + std::to_string(layer + 1) + ":" + std::to_string(local_head));
                     const auto &matrices = subproof.relation_meta.canonical_matrices;
-                    if (matrices.size() != 3)
+                    if (matrices.size() != (integer_numerator ? 4 : 3))
                         throw std::runtime_error("hidden canonical matrix registry mismatch");
                     const auto &quantized = forward_artifacts->hidden_head_quantized.at(layer).at(local_head);
                     commit_canonical_matrix(matrices[0], quantized.h_prime);
@@ -8278,7 +8289,7 @@ namespace gatzk::protocol
             {
                 auto &subproof = require_binding_subproof("bind:output:" + std::to_string(head));
                 const auto &matrices = subproof.relation_meta.canonical_matrices;
-                if (matrices.size() != 3)
+                if (matrices.size() != (integer_numerator ? 4 : 3))
                     throw std::runtime_error("output canonical matrix registry mismatch");
                 const auto &quantized = forward_artifacts->output_head_quantized.at(head);
                 commit_canonical_matrix(matrices[0], quantized.y_prime);
@@ -8506,6 +8517,117 @@ namespace gatzk::protocol
 
                 throw std::runtime_error("unknown soundness witness domain: " + name);
             };
+
+            for (const auto &relation : integer_crpc_relations(context))
+            {
+                auto &subproof = require_binding_subproof(relation.owner_relation_id);
+                const auto resolve_columns = [&](const std::vector<std::string> &labels, const std::string &domain_name)
+                {
+                    std::vector<crypto::Commitment> columns;
+                    const auto domain = soundness_domain(domain_name);
+                    for (const auto &label : labels)
+                    {
+                        auto object = trace.commitments.at(label);
+                        object.opening_polynomial = resolve_trace_opening_polynomial(trace, label, domain);
+                        transcript.absorb_commitment(label, object.point);
+                        columns.push_back(std::move(object));
+                    }
+                    return columns;
+                };
+                const auto left_columns = resolve_columns(relation.left_objects, relation.left_domain);
+                const auto right_columns = resolve_columns(relation.right_objects, relation.right_domain);
+                const auto output_columns = resolve_columns(relation.output_objects, relation.output_domain);
+                const auto values = [&](const std::vector<crypto::Commitment> &columns, std::size_t rows)
+                {
+                    std::vector<FieldElement> matrix(rows * columns.size());
+                    for (std::size_t row = 0; row < rows; ++row)
+                        for (std::size_t lane = 0; lane < columns.size(); ++lane)
+                            matrix[row * columns.size() + lane] = columns[lane].opening_polynomial->value_at(row);
+                    return matrix;
+                };
+                auto left = values(left_columns, relation.layout.rows);
+                if (relation.layout.public_left)
+                {
+                    transcript.absorb_commitment("P_H", trace.commitments.at("P_H").point);
+                    left.reserve(relation.layout.rows * relation.layout.inner);
+                    for (const auto &row : context.local.features)
+                        left.insert(left.end(), row.begin(), row.end());
+                }
+                const auto right = values(right_columns, relation.layout.inner);
+                const auto output = values(output_columns, relation.layout.rows);
+                auto witness = commit_crpc(relation.layout, relation.label, left, right, output, context.kzg);
+                const auto tail_domain = soundness_domain(relation.tail_domain);
+                const auto tail_names = relation.tail_commitments(tail_domain->size);
+                auto tail_views = commit_crpc_tail_views(witness, tail_domain, registered_blinder_coefficient_count(context, tail_names.front()),
+                                                         relation.label + "/tail", context.kzg);
+                const auto append_crpc = [&](const crypto::Commitment &object)
+                {
+                    if (!trace.commitments.emplace(object.name, object).second)
+                        throw std::runtime_error("duplicate CRPC object: " + object.name);
+                    if (object.opening_polynomial && object.opening_polynomial->domain)
+                    {
+                        trace.polynomials.emplace(object.name, *object.opening_polynomial);
+                        trace.polynomial_domains.emplace(object.name, object.opening_polynomial->domain->name);
+                    }
+                    subproof.crpc_commitments.emplace_back(object.name, object);
+                    transcript.absorb_commitment(object.name, object.point);
+                };
+                for (const auto &object : witness.commitments)
+                    append_crpc(object);
+                for (const auto &object : tail_views)
+                    append_crpc(object);
+                const auto challenge = [&](std::string_view role)
+                {
+                    const auto name = relation.label + "/" + std::string(role);
+                    const auto point = transcript.challenge_excluding(name, [](const FieldElement &value) { return value.is_zero(); });
+                    trace.challenges[name] = point;
+                    return point;
+                };
+                const auto gamma_basis = challenge("gamma_basis");
+                const auto chi = challenge("chi");
+                auto states = commit_crpc_basis_states(relation.layout, {left_columns, right_columns, output_columns, tail_views}, gamma_basis, chi,
+                                                       4, relation.label + "/basis-sum", context.kzg);
+                std::sort(states.begin(), states.end(), [](const auto &lhs, const auto &rhs) { return lhs.name < rhs.name; });
+                for (const auto &state : states)
+                    append_crpc(state);
+                const auto basis_id = relation.label + "/basis-value";
+                auto basis = crpc_basis_polynomial(witness, chi, basis_id);
+                const auto basis_value = basis.opening_polynomial->evaluate(gamma_basis);
+                subproof.evaluations.push_back({"CRPC", basis_id, {basis_value}, PayloadValueKind::MaskedPrivateValue});
+                transcript.absorb_scalar(basis_id, basis_value);
+                const auto gamma_crpc = challenge("gamma_CRPC");
+                auto product_values = evaluate_crpc(witness, gamma_crpc);
+                const auto product_id = relation.label + "/C13";
+                for (const auto &value : product_values)
+                    transcript.absorb_scalar(product_id, value);
+                subproof.evaluations.push_back({"CRPC", product_id, std::move(product_values), PayloadValueKind::MaskedPrivateValue});
+                const auto rho = challenge("rho_C13");
+                auto product = fold_crpc_opening(witness, rho, product_id);
+                const auto endpoint_id = relation.label + "/endpoint";
+                auto endpoint = crpc_basis_endpoint(states, basis_value, context.kzg.pk.g1_generator, endpoint_id, true);
+                if (!endpoint.opening_polynomial->evaluate(FieldElement::one()).is_zero())
+                    throw std::runtime_error("CRPC coefficient basis endpoint does not agree with the committed sources: " + relation.label);
+                for (auto *object : {&basis, &product, &endpoint})
+                {
+                    const auto name = object->name;
+                    trace.commitments.emplace(name, std::move(*object));
+                    persist_completed_trace_coefficient(trace, name, keep_trace_payloads);
+                }
+                for (const auto &point : {gamma_basis, gamma_crpc, FieldElement::one()})
+                {
+                    const auto name = "W_ext:" + point.to_string();
+                    if (std::none_of(subproof.opening_references.begin(), subproof.opening_references.end(),
+                                     [&](const MetadataReference &reference) { return reference.object_id == name; }))
+                        subproof.opening_references.push_back({name});
+                }
+            }
+
+            for (auto &weight : build_crpc_basis_plan(context, trace.challenges, true).weights)
+            {
+                const auto name = weight.name;
+                if (!trace.polynomials.emplace(name, std::move(weight)).second)
+                    throw std::runtime_error("duplicate CRPC basis weight: " + name);
+            }
 
             const auto build_accumulator =
                 [&](const std::vector<FieldElement> &values, const std::vector<FieldElement> &weights, std::size_t active_count, std::size_t domain_size)
@@ -8811,12 +8933,48 @@ namespace gatzk::protocol
                     const auto target_it = canonical_matrix_sources.find(relation.target_matrix_object);
                     if (source_it == canonical_matrix_sources.end() || target_it == canonical_matrix_sources.end())
                         throw std::runtime_error("aggregation relation canonical source missing: " + relation.relation_id);
+                    if (integer_numerator && !context.config.feature_folding)
+                    {
+                        std::vector<DynamicCommitmentSpec> views;
+                        for (std::size_t lane = 0; lane < relation.column_count; ++lane)
+                        {
+                            std::vector<FieldElement> values(domains.edge->size, FieldElement::zero());
+                            for (std::size_t edge = 0; edge < n_edges; ++edge)
+                                values[edge] = (*source_it->second)[edges[edge].src][lane];
+                            views.push_back(column_spec(relation.projection_edge_column(lane), std::move(values), domains.edge));
+                        }
+                        add_dynamic_commitment_batch(trace, std::move(views), context.kzg, keep_trace_payloads, metrics);
+                        for (std::size_t lane = 0; lane < relation.column_count; ++lane)
+                            append_aggregation_commitment(subproof, relation.projection_edge_column(lane));
+                    }
                     transcript.absorb_commitment(relation.alpha_object, trace.commitments.at(relation.alpha_object).point);
-                    const auto compression = transcript.challenge(relation.compression_challenge_label);
+                    if (integer_numerator)
+                    {
+                        const auto denominator = subproof.relation_meta.source_objects.front() + "_Sum";
+                        for (const auto &label : {denominator, denominator + "_edge"})
+                            transcript.absorb_commitment(label, trace.commitments.at(label).point);
+                    }
+                    const auto compression = integer_numerator
+                        ? transcript.challenge_excluding(relation.compression_challenge_label, [](const FieldElement &value) { return value.is_zero(); })
+                        : transcript.challenge(relation.compression_challenge_label);
                     trace.challenges[relation.compression_challenge_label] = compression;
                     auto source_node = compress_rows_with_challenge(*source_it->second, compression);
                     auto target_node = compress_rows_with_challenge(*target_it->second, compression);
-                    auto source_edge = broadcast_node_values(source_node, edges, true, domains.edge->size);
+                    std::vector<FieldElement> source_edge;
+                    if (integer_numerator && !context.config.feature_folding)
+                    {
+                        source_edge.assign(domains.edge->size, FieldElement::zero());
+                        auto power = FieldElement::one();
+                        for (std::size_t lane = 0; lane < relation.column_count; ++lane)
+                        {
+                            const auto column = resolve_trace_opening_polynomial(trace, relation.projection_edge_column(lane), domains.edge);
+                            for (std::size_t edge = 0; edge < n_edges; ++edge)
+                                source_edge[edge] += power * column->value_at(edge);
+                            power *= compression;
+                        }
+                    }
+                    else
+                        source_edge = broadcast_node_values(source_node, edges, true, domains.edge->size);
                     auto target_edge = broadcast_node_values(target_node, edges, false, domains.edge->size);
                     source_node.resize(domains.n->size, FieldElement::zero());
                     target_node.resize(domains.n->size, FieldElement::zero());
@@ -8824,7 +8982,6 @@ namespace gatzk::protocol
                     const auto alpha_polynomial = resolve_trace_opening_polynomial(trace, relation.alpha_object, domains.edge);
                     for (std::size_t edge = 0; edge < n_edges; ++edge)
                         product[edge] = alpha_polynomial->value_at(edge) * source_edge[edge];
-                    auto psq = build_group_prefix_state(product, q_new, enable_single_graph_selector_shortcut);
                     add_dynamic_commitment_batch(trace,
                                                  {
                                                      column_spec(relation.source_node_object, source_node, domains.n),
@@ -8832,14 +8989,87 @@ namespace gatzk::protocol
                                                      column_spec(relation.source_edge_object, source_edge, domains.edge),
                                                      column_spec(relation.target_edge_object, target_edge, domains.edge),
                                                      column_spec(relation.product_object, product, domains.edge),
-                                                     column_spec(relation.psq_object, psq, domains.edge),
                                                  },
                                                  context.kzg, keep_trace_payloads, metrics);
                     for (const auto *object : {&relation.source_node_object, &relation.target_node_object, &relation.source_edge_object,
-                                               &relation.target_edge_object, &relation.product_object, &relation.psq_object})
+                                               &relation.target_edge_object, &relation.product_object})
                         append_aggregation_commitment(subproof, *object);
-                    build_aggregation_route(subproof, relation.source_route, source_node, source_edge, true);
-                    build_aggregation_route(subproof, relation.target_route, target_node, target_edge, false);
+                    if (integer_numerator)
+                    {
+                        const auto maps = integer_aggregation_maps(context, relation);
+                        for (const auto &map : maps)
+                            for (const auto *label : {&map.node_object, &map.edge_object})
+                                transcript.absorb_commitment(*label, trace.commitments.at(*label).point);
+                        const auto r_label = relation.mapping_challenge("r");
+                        const auto chi_label = relation.mapping_challenge("chi");
+                        const auto r = transcript.challenge(r_label);
+                        const auto chi = transcript.challenge_excluding(chi_label, [](const FieldElement &value) { return value.is_zero(); });
+                        trace.challenges[r_label] = r;
+                        trace.challenges[chi_label] = chi;
+                        auto weights = integer_aggregation_map_weights(context, relation, r, chi);
+                        std::vector<FieldElement> node_sum(domains.n->size, FieldElement::zero());
+                        std::vector<FieldElement> edge_sum(domains.edge->size, FieldElement::zero());
+                        for (std::size_t index = 0; index < maps.size(); ++index)
+                        {
+                            const auto node = resolve_trace_opening_polynomial(trace, maps[index].node_object, domains.n);
+                            const auto edge = resolve_trace_opening_polynomial(trace, maps[index].edge_object, domains.edge);
+                            for (std::size_t row = 0; row < n_nodes; ++row)
+                                node_sum[row] += weights[2 * index].value_at(row) * node->value_at(row);
+                            for (std::size_t row = 0; row < n_edges; ++row)
+                                edge_sum[row] += weights[2 * index + 1].value_at(row) * edge->value_at(row);
+                        }
+                        for (auto &weight : weights)
+                        {
+                            const auto name = weight.name;
+                            if (!trace.polynomials.emplace(name, std::move(weight)).second)
+                                throw std::runtime_error("duplicate public aggregation weight: " + name);
+                        }
+                        const auto &node_label = relation.source_route.node_accumulator_object;
+                        const auto &edge_label = relation.source_route.edge_accumulator_object;
+                        add_dynamic_commitment_batch(trace,
+                                                     {column_spec(node_label, build_reverse_sum(node_sum), domains.n),
+                                                      column_spec(edge_label, build_reverse_sum(edge_sum), domains.edge)},
+                                                     context.kzg, keep_trace_payloads, metrics);
+                        append_aggregation_commitment(subproof, node_label);
+                        append_aggregation_commitment(subproof, edge_label);
+                        std::array states{trace.commitments.at(node_label), trace.commitments.at(edge_label)};
+                        states[0].opening_polynomial = resolve_trace_opening_polynomial(trace, node_label, domains.n);
+                        states[1].opening_polynomial = resolve_trace_opening_polynomial(trace, edge_label, domains.edge);
+                        const auto endpoint_label = relation.mapping_endpoint_object();
+                        auto endpoint = reverse_sum_endpoint(states, FieldElement::zero(), context.kzg.pk.g1_generator, endpoint_label, true);
+                        if (!endpoint.opening_polynomial->evaluate(FieldElement::one()).is_zero())
+                            throw std::runtime_error("aggregation public mappings disagree at the common endpoint: " + relation.relation_id);
+                        trace.commitments.emplace(endpoint_label, std::move(endpoint));
+                        persist_completed_trace_coefficient(trace, endpoint_label, keep_trace_payloads);
+                        subproof.opening_references.push_back({"W_ext:" + FieldElement::one().to_string()});
+                    }
+                    if (integer_numerator && context.config.shared_neighborhood)
+                    {
+                        const auto lambda_label = relation.denominator_pairing_challenge();
+                        const auto lambda = transcript.challenge_excluding(lambda_label, [](const FieldElement &value) { return value.is_zero(); });
+                        trace.challenges[lambda_label] = lambda;
+                        for (std::size_t edge = 0; edge < n_edges; ++edge)
+                            product[edge] = alpha_polynomial->value_at(edge) + lambda * product[edge];
+                    }
+                    auto psq = build_group_prefix_state(product, q_new, enable_single_graph_selector_shortcut);
+                    add_dynamic_commitment_batch(trace, {column_spec(relation.psq_object, std::move(psq), domains.edge)}, context.kzg,
+                                                 keep_trace_payloads, metrics);
+                    append_aggregation_commitment(subproof, relation.psq_object);
+                    if (integer_numerator && !context.config.shared_neighborhood)
+                    {
+                        std::vector<FieldElement> weights(domains.edge->size, FieldElement::zero());
+                        for (std::size_t edge = 0; edge < n_edges; ++edge)
+                            weights[edge] = alpha_polynomial->value_at(edge);
+                        const auto label = relation.denominator_psq_object();
+                        add_dynamic_commitment_batch(trace, {column_spec(label, build_group_prefix_state(weights, q_new, enable_single_graph_selector_shortcut),
+                                                                       domains.edge)}, context.kzg, keep_trace_payloads, metrics);
+                        append_aggregation_commitment(subproof, label);
+                    }
+                    if (!integer_numerator)
+                    {
+                        build_aggregation_route(subproof, relation.source_route, source_node, source_edge, true);
+                        build_aggregation_route(subproof, relation.target_route, target_node, target_edge, false);
+                    }
                     if (subproof.aggregation_commitments.size() != relation.commitment_order.size() ||
                         !std::equal(subproof.aggregation_commitments.begin(), subproof.aggregation_commitments.end(), relation.commitment_order.begin(),
                                     [](const auto &actual, const std::string &expected) { return actual.first == expected; }))

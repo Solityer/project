@@ -30,10 +30,12 @@ namespace
     void print_usage(std::ostream &out)
     {
         out << "Usage:\n"
-            << "  gatzk_mechanism run --mechanism feature_folding|shared_neighborhood --variant original|control|integer_shared|integer_separate \\\n"
+            << "  gatzk_mechanism run --mechanism feature_folding|shared_neighborhood --variant VARIANT \\\n"
             << "    --nodes N --edges E --width D --graphs G --seed S --backend cpu|cuda [--device INDEX] \\\n"
             << "    --witness-seed-file PATH [--real-input PATH --real-input-metadata PATH] --srs PATH \\\n"
-            << "    --proof-out PATH --statement-out PATH --result-json PATH\n"
+            << "    --proof-out PATH --statement-out PATH --result-json PATH [--operand-masks PATH]\n"
+            << "    Variants: original, control, integer_shared, integer_separate, integer_shared_unfolded, integer_coordinate_logup, integer_tuple_logup\n"
+            << "  gatzk_mechanism authorize-operands <workload flags> --operand-masks PATH --result-json PATH\n"
             << "  gatzk_mechanism prepare-real --config PATH --components ID[,ID...] --real-input-out PATH --metadata-out PATH\n"
             << "  gatzk_mechanism verify --proof PATH --statement PATH --srs PATH --result-json PATH\n"
             << "    [--expected-operand-commitments-sha256 HEX (required for integer variants)]\n"
@@ -118,11 +120,12 @@ namespace
             throw CliError("witness seed file must be owned by the current user with mode 0600");
     }
 
-    RunOptions parse_run_options(int argc, char **argv)
+    RunOptions parse_run_options(int argc, char **argv, bool authorize)
     {
         const std::set<std::string> allowed{
             "--mechanism", "--variant", "--nodes", "--edges", "--width", "--graphs", "--seed", "--backend",
-            "--device", "--witness-seed-file", "--real-input", "--real-input-metadata", "--srs", "--proof-out", "--statement-out", "--result-json",
+            "--device", "--witness-seed-file", "--real-input", "--real-input-metadata", "--srs", "--proof-out", "--statement-out",
+            "--result-json", "--operand-masks",
         };
         const auto values = parse_flags(argc, argv, 2, allowed);
         RunOptions options;
@@ -134,7 +137,8 @@ namespace
         options.width = parse_size(required(values, "--width"), "--width");
         options.graphs = parse_size(required(values, "--graphs"), "--graphs");
         options.seed = parse_u64(required(values, "--seed"), "--seed");
-        options.witness_seed_file = required_path(values, "--witness-seed-file");
+        if (!authorize)
+            options.witness_seed_file = required_path(values, "--witness-seed-file");
         const auto real_input = values.find("--real-input");
         const auto real_metadata = values.find("--real-input-metadata");
         if ((real_input == values.end()) != (real_metadata == values.end()))
@@ -145,8 +149,19 @@ namespace
             options.real_input_metadata_path = real_metadata->second;
         }
         options.srs_path = required_path(values, "--srs");
-        options.proof_out = required_path(values, "--proof-out");
-        options.statement_out = required_path(values, "--statement-out");
+        if (authorize)
+        {
+            options.operand_masks_out = required_path(values, "--operand-masks");
+            if (values.contains("--proof-out") || values.contains("--statement-out") || values.contains("--witness-seed-file"))
+                throw CliError("authorization writes only authorized commitments and private masks");
+        }
+        else
+        {
+            options.proof_out = required_path(values, "--proof-out");
+            options.statement_out = required_path(values, "--statement-out");
+            if (values.contains("--operand-masks"))
+                options.operand_masks_in = required_path(values, "--operand-masks");
+        }
         options.result_json = required_path(values, "--result-json");
 
         const auto device = values.find("--device");
@@ -167,7 +182,10 @@ namespace
             throw CliError("workload requires nodes >= graphs > 0 and edges >= nodes");
         if (options.width == 0 || options.width > 32)
             throw CliError("--width must be in the supported range 1..32");
-        require_private_seed_file(options.witness_seed_file);
+        if (!authorize)
+            require_private_seed_file(options.witness_seed_file);
+        if (!options.operand_masks_in.empty())
+            require_private_seed_file(options.operand_masks_in);
         return options;
     }
 
@@ -220,15 +238,24 @@ namespace
             return argc < 2 ? 2 : 0;
         }
         const std::string command = argv[1];
-        if ((command == "run" || command == "verify" || command == "prepare-real") && argc == 3 && std::string_view(argv[2]) == "--help")
+        if ((command == "run" || command == "verify" || command == "prepare-real" || command == "authorize-operands") &&
+            argc == 3 && std::string_view(argv[2]) == "--help")
         {
             print_usage(std::cout);
             return 0;
         }
-        if (command == "run")
+        if (command == "run" || command == "authorize-operands")
         {
-            const auto options = parse_run_options(argc, argv);
+            const bool authorize = command == "authorize-operands";
+            const auto options = parse_run_options(argc, argv, authorize);
+            if (authorize)
+                ::umask(0077);
             const auto receipt = gatzk::mechanism::run(options);
+            if (authorize)
+            {
+                std::cout << "OPERANDS_AUTHORIZED statement_sha256=" << receipt.statement_sha256 << '\n';
+                return 0;
+            }
             std::cout << "MECHANISM_PROOF_WRITTEN mechanism=" << gatzk::mechanism::to_string(options.mechanism)
                       << " variant=" << gatzk::mechanism::to_string(options.variant)
                       << " backend=" << gatzk::mechanism::to_string(options.backend)

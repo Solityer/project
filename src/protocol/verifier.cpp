@@ -1381,8 +1381,13 @@ namespace gatzk::protocol
                            std::equal(subproof.view_commitments.begin(), subproof.view_commitments.end(), expected_canonical_commitments.begin(),
                                       [](const auto &actual, const std::string &expected) { return actual.first == expected; });
                 };
+                const auto crpc = crpc_proof_inventory(context, subproof.relation_meta.relation_id, proof.challenges);
+                const bool crpc_commitments_match =
+                    subproof.crpc_commitments.size() == crpc.commitments.size() &&
+                    std::equal(subproof.crpc_commitments.begin(), subproof.crpc_commitments.end(), crpc.commitments.begin(),
+                               [](const auto &actual, const auto &expected) { return actual.first == expected; });
                 std::vector<std::string> expected_aggregation_commitments;
-                std::vector<std::tuple<std::string, std::string, std::size_t, PayloadValueKind>> expected_aggregation_relation_evaluations;
+                auto expected_aggregation_relation_evaluations = crpc.evaluations;
                 std::vector<std::string> expected_route_commitments;
                 for (const auto &route : subproof.relation_meta.route_terminal_relations)
                 {
@@ -1395,6 +1400,14 @@ namespace gatzk::protocol
                 {
                     expected_aggregation_commitments.insert(expected_aggregation_commitments.end(), aggregation.commitment_order.begin(),
                                                             aggregation.commitment_order.end());
+                    if (aggregation.uses_public_mapping())
+                    {
+                        for (const auto &object : aggregation.node_opening_objects())
+                            expected_aggregation_domain_evaluations.push_back({object, aggregation.node_domain, 2, PayloadValueKind::MaskedPrivateValue});
+                        for (const auto &object : aggregation.edge_opening_objects())
+                            expected_aggregation_domain_evaluations.push_back({object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
+                        continue;
+                    }
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                         expected_aggregation_relation_evaluations.push_back(
                             {route->shifted_accumulator_object + ":u_rel", "relation", 1, PayloadValueKind::MaskedPrivateValue});
@@ -1403,9 +1416,8 @@ namespace gatzk::protocol
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                         for (const auto *object : {&route->table_object, &route->node_inverse_object, &route->node_accumulator_object})
                             expected_aggregation_domain_evaluations.push_back({*object, aggregation.node_domain, 2, PayloadValueKind::MaskedPrivateValue});
-                    for (const auto *object :
-                         {&aggregation.source_edge_object, &aggregation.target_edge_object, &aggregation.product_object, &aggregation.psq_object})
-                        expected_aggregation_domain_evaluations.push_back({*object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
+                    for (const auto &object : aggregation.edge_opening_objects())
+                        expected_aggregation_domain_evaluations.push_back({object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                         for (const auto *object : {&route->query_object, &route->edge_inverse_object, &route->edge_accumulator_object})
                             expected_aggregation_domain_evaluations.push_back({*object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
@@ -1475,7 +1487,7 @@ namespace gatzk::protocol
                     bool domain_evaluations_match = true;
                     for (const auto &evaluation : subproof.evaluations)
                     {
-                        if (evaluation.domain == "relation")
+                        if (evaluation.domain == "relation" || evaluation.domain == "CRPC")
                             continue;
                         const auto bundle_it = std::find_if(proof.domain_openings.begin(), proof.domain_openings.end(),
                                                             [&](const auto &entry) { return entry.first == evaluation.domain; });
@@ -1503,7 +1515,7 @@ namespace gatzk::protocol
                     if (subproof.view_references.size() != expected_view_references.size() ||
                         !std::equal(subproof.view_references.begin(), subproof.view_references.end(), expected_view_references.begin(),
                                     [](const MetadataReference &reference, const std::string &expected) { return reference.object_id == expected; }) ||
-                        !canonical_commitments_match() || !aggregation_commitments_match || !subproof.crpc_commitments.empty() ||
+                        !canonical_commitments_match() || !aggregation_commitments_match || !crpc_commitments_match ||
                         subproof.basis_commitments.size() != basis.commitment_order.size() ||
                         !std::equal(subproof.basis_commitments.begin(), subproof.basis_commitments.end(), basis.commitment_order.begin(),
                                     [](const auto &entry, const std::string &expected) { return entry.first == expected; }) ||
@@ -1544,7 +1556,7 @@ namespace gatzk::protocol
                     bool domain_values_match = true;
                     for (const auto &evaluation : subproof.evaluations)
                     {
-                        if (evaluation.domain == "relation")
+                        if (evaluation.domain == "relation" || evaluation.domain == "CRPC")
                             continue;
                         const auto bundle_it = std::find_if(proof.domain_openings.begin(), proof.domain_openings.end(),
                                                             [&](const auto &entry) { return entry.first == evaluation.domain; });
@@ -1561,7 +1573,7 @@ namespace gatzk::protocol
                             break;
                         }
                     }
-                    std::vector<std::string> expected_openings;
+                    auto expected_openings = crpc.opening_references;
                     const auto append_unique_opening = [&](std::string value)
                     {
                         if (std::find(expected_openings.begin(), expected_openings.end(), value) == expected_openings.end())
@@ -1576,6 +1588,11 @@ namespace gatzk::protocol
                     }
                     for (const auto &aggregation : subproof.relation_meta.aggregation_relations)
                     {
+                        if (aggregation.uses_public_mapping())
+                        {
+                            append_unique_opening(opening_group_reference(context, proof.challenges, FieldElement::one()));
+                            continue;
+                        }
                         for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                         {
                             const auto y_rel = proof.challenges.at(route->terminal_challenge_label);
@@ -1603,7 +1620,7 @@ namespace gatzk::protocol
                     if (!references_match || !canonical_commitments_match() || !evaluations_match || !domain_values_match || !opening_references_match ||
                         !subproof.relation_meta.indexed_views.empty() || !subproof.relation_meta.coefficient_basis_relations.empty() ||
                         !subproof.relation_meta.shift_relations.empty() || !subproof.view_logup_commitments.empty() || !aggregation_commitments_match ||
-                        !subproof.basis_commitments.empty() || !subproof.crpc_commitments.empty() ||
+                        !subproof.basis_commitments.empty() || !crpc_commitments_match ||
                         subproof.relation_commitments.size() != expected_route_commitments.size() ||
                         !std::equal(subproof.relation_commitments.begin(), subproof.relation_commitments.end(), expected_route_commitments.begin(),
                                     [](const auto &entry, const std::string &expected) { return entry.first == expected; }))
@@ -2154,7 +2171,7 @@ namespace gatzk::protocol
             {
                 return false;
             }
-            const auto challenges = replay_challenges(context, dynamic_commitments, quotient_commitments, &proof.public_metadata);
+            const auto challenges = replay_challenges(context, dynamic_commitments, quotient_commitments, &proof.public_metadata, &proof.pi_bind);
             if (proof.challenges != challenges)
             {
                 return false;
@@ -2177,6 +2194,8 @@ namespace gatzk::protocol
                     if (std::find(expected_references.begin(), expected_references.end(), reference) == expected_references.end())
                         expected_references.push_back(std::move(reference));
                 };
+                for (const auto &reference : crpc_proof_inventory(context, subproof_it->relation_meta.relation_id, challenges).opening_references)
+                    append_unique_reference(reference);
                 for (const auto &route : subproof_it->relation_meta.route_terminal_relations)
                 {
                     const auto route_y = challenges.at(route.challenge_label);
@@ -2186,6 +2205,11 @@ namespace gatzk::protocol
                 }
                 for (const auto &aggregation : subproof_it->relation_meta.aggregation_relations)
                 {
+                    if (aggregation.uses_public_mapping())
+                    {
+                        append_unique_reference(opening_group_reference(context, challenges, FieldElement::one()));
+                        continue;
+                    }
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                     {
                         const auto aggregation_y = challenges.at(route->terminal_challenge_label);
@@ -2279,8 +2303,27 @@ namespace gatzk::protocol
             auto public_backend_registry = std::make_shared<PublicEvaluationBackendRegistry>(context);
             VerifierEvaluationMemoization eval_memo(context, opened_values, public_backend_registry, metrics);
             std::unordered_map<std::string, FieldElement> verifier_local_power_columns;
+            std::unordered_map<std::string, algebra::Polynomial> public_mapping_weights;
+            for (auto &weight : build_crpc_basis_plan(context, challenges, true).weights)
+            {
+                const auto name = weight.name;
+                if (!public_mapping_weights.emplace(name, std::move(weight)).second)
+                    return false;
+            }
             for (const auto &binding_meta : build_binding_relation_metadata(context))
             {
+                for (const auto &aggregation : binding_meta.aggregation_relations)
+                {
+                    if (!aggregation.uses_public_mapping())
+                        continue;
+                    for (auto &weight : integer_aggregation_map_weights(context, aggregation, challenges.at(aggregation.mapping_challenge("r")),
+                                                                         challenges.at(aggregation.mapping_challenge("chi"))))
+                    {
+                        const auto name = weight.name;
+                        if (!public_mapping_weights.emplace(name, std::move(weight)).second)
+                            return false;
+                    }
+                }
                 for (const auto &basis : binding_meta.coefficient_basis_relations)
                 {
                     if (basis.carrier_domain != context.domains.edge->name)
@@ -2292,6 +2335,8 @@ namespace gatzk::protocol
             {
                 if (const auto it = verifier_local_power_columns.find(name); it != verifier_local_power_columns.end())
                     return evaluate_geometric_power_column(*context.domains.edge, it->second, point);
+                if (const auto it = public_mapping_weights.find(name); it != public_mapping_weights.end())
+                    return it->second.evaluate(point);
                 return eval_memo.eval_named(name, point);
             };
             const auto edge_evaluation_plan = build_t_edge_evaluation_plan(context, challenges);
@@ -2501,6 +2546,15 @@ namespace gatzk::protocol
                 }
                 for (const auto &relation : subproof.relation_meta.aggregation_relations)
                 {
+                    if (relation.uses_public_mapping())
+                    {
+                        const std::array states{dynamic_commitments.at(relation.source_route.node_accumulator_object),
+                                                dynamic_commitments.at(relation.source_route.edge_accumulator_object)};
+                        external_commitments.push_back({reverse_sum_endpoint(states, FieldElement::zero(), context.kzg.vk.g1_generator,
+                                                                             relation.mapping_endpoint_object(), false), FieldElement::zero()});
+                        external_points.push_back(FieldElement::one());
+                        continue;
+                    }
                     for (const auto *route : {&relation.source_route, &relation.target_route})
                     {
                         if (!dynamic_commitments.contains(route->shifted_accumulator_object) || !dynamic_commitments.contains(route->edge_accumulator_object) ||
@@ -2643,6 +2697,45 @@ namespace gatzk::protocol
                 };
                 external_commitments.push_back({relation_commitment, FieldElement::zero()});
                 external_points.push_back(gamma);
+            }
+            std::vector<FieldElement> crpc_public_input;
+            for (const auto &relation : integer_crpc_relations(context))
+            {
+                const auto *owner = find_binding_subproof(relation.owner_relation_id);
+                if (owner == nullptr)
+                    return false;
+                const auto basis = relation.label + "/basis-value";
+                const auto product = relation.label + "/C13";
+                const auto *basis_eval = find_binding_evaluation(*owner, basis);
+                const auto *product_eval = find_binding_evaluation(*owner, product);
+                if (basis_eval == nullptr || product_eval == nullptr || basis_eval->values.size() != 1)
+                    return false;
+                if (relation.layout.public_left && crpc_public_input.empty())
+                {
+                    crpc_public_input.reserve(context.local.num_nodes * context.local.num_features);
+                    for (const auto &row : context.local.features)
+                        crpc_public_input.insert(crpc_public_input.end(), row.begin(), row.end());
+                }
+                const auto gamma = challenges.at(relation.label + "/gamma_CRPC");
+                const auto public_input = relation.layout.public_left ? std::span<const FieldElement>(crpc_public_input) : std::span<const FieldElement>{};
+                if (!verify_crpc_identity(relation.layout, gamma, product_eval->values, public_input))
+                    return false;
+                std::vector<Commitment> coefficients;
+                for (const auto &label : relation.coefficient_commitments())
+                    coefficients.push_back(dynamic_commitments.at(label));
+                std::vector<Commitment> states;
+                for (const auto &domain : relation.basis_domains())
+                    states.push_back(dynamic_commitments.at(relation.basis_state(domain)));
+                const auto value = basis_eval->values.front();
+                const auto chi = challenges.at(relation.label + "/chi");
+                const auto rho = challenges.at(relation.label + "/rho_C13");
+                external_commitments.push_back({crpc_basis_commitment(relation.layout, coefficients, chi, basis), value});
+                external_points.push_back(challenges.at(relation.label + "/gamma_basis"));
+                external_commitments.push_back({fold_crpc_commitments(coefficients, rho, product), algebra::horner(product_eval->values, rho)});
+                external_points.push_back(gamma);
+                external_commitments.push_back({crpc_basis_endpoint(states, value, context.kzg.vk.g1_generator, relation.label + "/endpoint", false),
+                                                FieldElement::zero()});
+                external_points.push_back(FieldElement::one());
             }
             const auto output_binding = derive_public_output_challenges(proof.public_metadata, dynamic_commitments.at("P_Y"), proof.public_logits,
                                                                         context.local.num_nodes, context.local.num_classes);

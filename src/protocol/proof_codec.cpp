@@ -743,8 +743,13 @@ namespace gatzk::protocol
                            std::equal(subproof.view_commitments.begin(), subproof.view_commitments.end(), expected_canonical_commitments.begin(),
                                       [](const auto &actual, const std::string &expected) { return actual.first == expected; });
                 };
+                const auto crpc = crpc_proof_inventory(context, meta.relation_id, proof.challenges);
+                const bool crpc_commitments_match =
+                    subproof.crpc_commitments.size() == crpc.commitments.size() &&
+                    std::equal(subproof.crpc_commitments.begin(), subproof.crpc_commitments.end(), crpc.commitments.begin(),
+                               [](const auto &actual, const auto &expected) { return actual.first == expected; });
                 std::vector<std::string> expected_aggregation_commitments;
-                std::vector<std::tuple<std::string, std::string, std::size_t, PayloadValueKind>> expected_aggregation_relation_evaluations;
+                auto expected_aggregation_relation_evaluations = crpc.evaluations;
                 std::vector<std::string> expected_route_commitments;
                 for (const auto &route : meta.route_terminal_relations)
                 {
@@ -762,6 +767,8 @@ namespace gatzk::protocol
                         expected_aggregation_openings.push_back(std::move(value));
                     }
                 };
+                for (const auto &reference : crpc.opening_references)
+                    append_aggregation_opening(reference);
                 for (const auto &route : meta.route_terminal_relations)
                 {
                     const auto challenge = proof.challenges.find(route.challenge_label);
@@ -775,6 +782,15 @@ namespace gatzk::protocol
                 {
                     expected_aggregation_commitments.insert(expected_aggregation_commitments.end(), aggregation.commitment_order.begin(),
                                                             aggregation.commitment_order.end());
+                    if (aggregation.uses_public_mapping())
+                    {
+                        append_aggregation_opening(opening_group_reference(context, proof.challenges, algebra::FieldElement::one()));
+                        for (const auto &object : aggregation.node_opening_objects())
+                            expected_aggregation_domain_evaluations.push_back({object, aggregation.node_domain, 2, PayloadValueKind::MaskedPrivateValue});
+                        for (const auto &object : aggregation.edge_opening_objects())
+                            expected_aggregation_domain_evaluations.push_back({object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
+                        continue;
+                    }
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                     {
                         expected_aggregation_relation_evaluations.push_back(
@@ -791,9 +807,8 @@ namespace gatzk::protocol
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                         for (const auto *object : {&route->table_object, &route->node_inverse_object, &route->node_accumulator_object})
                             expected_aggregation_domain_evaluations.push_back({*object, aggregation.node_domain, 2, PayloadValueKind::MaskedPrivateValue});
-                    for (const auto *object :
-                         {&aggregation.source_edge_object, &aggregation.target_edge_object, &aggregation.product_object, &aggregation.psq_object})
-                        expected_aggregation_domain_evaluations.push_back({*object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
+                    for (const auto &object : aggregation.edge_opening_objects())
+                        expected_aggregation_domain_evaluations.push_back({object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
                     for (const auto *route : {&aggregation.source_route, &aggregation.target_route})
                         for (const auto *object : {&route->query_object, &route->edge_inverse_object, &route->edge_accumulator_object})
                             expected_aggregation_domain_evaluations.push_back({*object, aggregation.edge_domain, 2, PayloadValueKind::MaskedPrivateValue});
@@ -834,7 +849,7 @@ namespace gatzk::protocol
                                    [](const MetadataReference &actual, const std::string &expected) { return actual.object_id == expected; });
                     if (!canonical_references_match() || subproof.view_references.size() != expected_canonical_references.size() ||
                         !canonical_commitments_match() || !subproof.view_logup_commitments.empty() || !aggregation_commitments_match ||
-                        !subproof.basis_commitments.empty() || !subproof.crpc_commitments.empty() ||
+                        !subproof.basis_commitments.empty() || !crpc_commitments_match ||
                         subproof.relation_commitments.size() != expected_route_commitments.size() ||
                         !std::equal(subproof.relation_commitments.begin(), subproof.relation_commitments.end(), expected_route_commitments.begin(),
                                     [](const auto &actual, const std::string &expected) { return actual.first == expected; }) ||
@@ -870,7 +885,7 @@ namespace gatzk::protocol
                 {
                     throw std::runtime_error("proof parser Pi_bind Com_view reference shape mismatch");
                 }
-                if (!canonical_commitments_match() || !aggregation_commitments_match || !subproof.crpc_commitments.empty() ||
+                if (!canonical_commitments_match() || !aggregation_commitments_match || !crpc_commitments_match ||
                     subproof.basis_commitments.size() != basis.commitment_order.size() ||
                     !std::equal(subproof.basis_commitments.begin(), subproof.basis_commitments.end(), basis.commitment_order.begin(),
                                 [](const auto &actual, const std::string &expected) { return actual.first == expected; }) ||
@@ -1823,7 +1838,7 @@ namespace gatzk::protocol
         {
             for (const auto &evaluation : subproof.evaluations)
             {
-                if (evaluation.domain == "relation")
+                if (evaluation.domain == "relation" || evaluation.domain == "CRPC")
                     continue;
 
                 const auto bundle_position = domain_opening_index.find(evaluation.domain);
@@ -1966,7 +1981,7 @@ namespace gatzk::protocol
         }
         for (const auto &[name, commitment] : proof.quotient_commitments)
             quotient.emplace(name, commitment);
-        proof.challenges = replay_challenges(context, dynamic, quotient, &proof.public_metadata);
+        proof.challenges = replay_challenges(context, dynamic, quotient, &proof.public_metadata, &proof.pi_bind);
         const auto expected_route_references = route_opening_references(context, proof.challenges);
         if (proof.route_references != expected_route_references)
             throw std::runtime_error("proof parser S_route reference registry mismatch");

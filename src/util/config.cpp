@@ -73,13 +73,22 @@ namespace gatzk::util
             }
         }
 
+        bool registered_cora_structure_profile(const std::vector<HiddenLayerProfile> &profile)
+        {
+            if (profile.empty() || profile.size() > 3)
+                return false;
+            const auto [heads, width] = profile.front();
+            if (!std::all_of(profile.begin(), profile.end(), [=](const auto &layer) { return layer.head_count == heads && layer.head_dim == width; }))
+                return false;
+            if (profile.size() != 2)
+                return heads == 8 && width == 8;
+            return (heads == 4 && width == 16) || (heads == 16 && width == 4) || (heads == 8 && (width == 4 || width == 16));
+        }
+
         void validate_scale_chain_shape(const QuantizationScaleChain &chain, const std::vector<HiddenLayerProfile> &hidden_profile, std::size_t K_out)
         {
-            if (hidden_profile.size() != 2 || K_out != 2)
-            {
-                throw std::runtime_error("registered quantization scale chain only supports canonical L3/K_out=2");
-            }
-            const auto expected_heads = std::vector<std::size_t>{8, 8};
+            if (hidden_profile.empty() || K_out != 2)
+                throw std::runtime_error("registered quantization scale chain requires hidden layers and two output heads");
             if (chain.s_h.size() != hidden_profile.size() + 1 || chain.s_agg_pre.size() != hidden_profile.size() ||
                 chain.s_agg.size() != hidden_profile.size() || chain.s_cat.size() != hidden_profile.size() ||
                 chain.s_w_hidden.size() != hidden_profile.size() || chain.s_h_prime.size() != hidden_profile.size() ||
@@ -121,10 +130,6 @@ namespace gatzk::util
             }
             for (std::size_t layer = 0; layer < hidden_profile.size(); ++layer)
             {
-                if (hidden_profile[layer].head_count != expected_heads[layer])
-                {
-                    throw std::runtime_error("registered quantization scale chain hidden head count mismatch");
-                }
                 const auto head_count = hidden_profile[layer].head_count;
                 for (const auto *family : {&chain.s_w_hidden[layer], &chain.s_h_prime[layer], &chain.s_a_src_hidden[layer], &chain.s_a_dst_hidden[layer]})
                 {
@@ -374,6 +379,8 @@ namespace gatzk::util
                 "range_bits",
                 "report_unit",
                 "binding_mode",
+                "feature_folding",
+                "shared_neighborhood",
                 "seed",
                 "self_loop_rule",
                 "security_profile_id",
@@ -521,8 +528,10 @@ namespace gatzk::util
 
             if (config.binding_mode != "zk_subproof_for_crpc")
             {
-                throw std::runtime_error("secure mainline requires binding_mode=zk_subproof_for_crpc");
+                throw std::runtime_error("full-network binding layout is not enabled: " + config.binding_mode);
             }
+            if (!config.feature_folding || !config.shared_neighborhood)
+                throw std::runtime_error("feature_folding and shared_neighborhood are controls of the integer-numerator layout");
 
             if (config.proof_task != "node_classification_full_gat")
             {
@@ -577,11 +586,26 @@ namespace gatzk::util
                 expected = &ogbn_arxiv;
             if (expected != nullptr)
             {
-                const bool profile_matches = config.hidden_profile.size() == 2 &&
-                                             std::all_of(config.hidden_profile.begin(), config.hidden_profile.end(),
-                                                         [](const HiddenLayerProfile &layer) { return layer.head_count == 8 && layer.head_dim == 8; });
-                if (config.layer_count != 3 || !profile_matches || config.d_in_profile != expected->d_in || config.K_out != 2 ||
-                    config.num_classes != expected->classes || config.range_bits != expected->range_bits || config.model_arch_id != expected->model_arch_id)
+                if (config.quant_cfg_id == "gat_structure_scale_chain" && config.dataset == "cora" &&
+                    registered_cora_structure_profile(config.hidden_profile))
+                {
+                    std::ostringstream architecture;
+                    architecture << "gat_family_L" << config.layer_count << "_hid";
+                    for (std::size_t layer = 0; layer < config.hidden_profile.size(); ++layer)
+                    {
+                        const auto &shape = config.hidden_profile[layer];
+                        architecture << (layer == 0 ? "" : "-") << shape.head_count << 'x' << shape.head_dim;
+                    }
+                    architecture << "_kout2_c" << expected->classes;
+                    if (config.d_in_profile.front() != expected->d_in.front() || config.K_out != 2 ||
+                        config.num_classes != expected->classes || config.range_bits != expected->range_bits || config.model_arch_id != architecture.str())
+                        throw std::runtime_error("Cora structural experiment model identity or input shape mismatch");
+                }
+                else if (config.quant_cfg_id != "gat_l3_scale_chain" || config.layer_count != 3 || config.hidden_profile.size() != 2 ||
+                         !std::all_of(config.hidden_profile.begin(), config.hidden_profile.end(),
+                                      [](const auto &layer) { return layer.head_count == 8 && layer.head_dim == 8; }) ||
+                         config.d_in_profile != expected->d_in || config.K_out != 2 || config.num_classes != expected->classes ||
+                         config.range_bits != expected->range_bits || config.model_arch_id != expected->model_arch_id)
                 {
                     throw std::runtime_error("registered dataset requires canonical L=3 hidden_profile=[8x8,8x8], K_out=2 shape and metadata: " +
                                              config.dataset);
@@ -594,7 +618,7 @@ namespace gatzk::util
     std::string QuantizationScaleChain::canonical_serialization() const
     {
         std::ostringstream out;
-        out << "schema=gat_l3_scale_chain" << "|S_input=" << s_input << "|S_Delta=" << s_delta << "|S_exp=" << s_exp << '|'
+        out << "schema=" << schema << "|S_input=" << s_input << "|S_Delta=" << s_delta << "|S_exp=" << s_exp << '|'
             << serialize_scale_vector("S_H", s_h) << '|' << serialize_scale_matrix("S_W_hidden", s_w_hidden) << '|'
             << serialize_scale_matrix("S_H_prime_hidden", s_h_prime) << '|' << serialize_scale_matrix("S_a_src_hidden", s_a_src_hidden) << '|'
             << serialize_scale_matrix("S_a_dst_hidden", s_a_dst_hidden) << '|' << serialize_scale_vector("S_agg_pre", s_agg_pre) << '|'
@@ -612,15 +636,19 @@ namespace gatzk::util
         const auto source = read_canonical_scale_chain_source(source_path);
         const auto source_id_it = source.find("quant_cfg_id");
         const auto source_schema_it = source.find("schema");
+        const bool structure = quant_cfg_id == "gat_structure_scale_chain";
         if (source_id_it == source.end() || source_schema_it == source.end() || source_schema_it->second != "gat_l3_scale_chain" ||
-            source_id_it->second != quant_cfg_id)
+            source_id_it->second != "gat_l3_scale_chain" || (!structure && source_id_it->second != quant_cfg_id))
         {
             throw std::runtime_error("unsupported quant_cfg_id; formal runtime requires the registered canonical scale chain: " + std::string(quant_cfg_id));
         }
-        if (hidden_profile.size() != 2 || hidden_profile[0].head_count != 8 || hidden_profile[0].head_dim != 8 || hidden_profile[1].head_count != 8 ||
-            hidden_profile[1].head_dim != 8 || K_out != 2)
+        const std::vector<HiddenLayerProfile> base_profile{{8, 8}, {8, 8}};
+        if (K_out != 2 || (structure ? !registered_cora_structure_profile(hidden_profile)
+                                     : (hidden_profile.size() != 2 ||
+                                        !std::all_of(hidden_profile.begin(), hidden_profile.end(),
+                                                     [](const auto &layer) { return layer.head_count == 8 && layer.head_dim == 8; }))))
         {
-            throw std::runtime_error("canonical quantization scale chain requires hidden_profile=[8x8,8x8], K_out=2");
+            throw std::runtime_error("quantization scale chain does not match a registered structure");
         }
 
         QuantizationScaleChain chain;
@@ -628,7 +656,7 @@ namespace gatzk::util
         chain.s_delta = parse_scale_value(source, "s_delta");
         chain.s_exp = parse_scale_value(source, "s_exp");
         chain.s_h = parse_scale_vector(source, "s_h");
-        for (std::size_t layer = 0; layer < hidden_profile.size(); ++layer)
+        for (std::size_t layer = 0; layer < base_profile.size(); ++layer)
         {
             chain.s_w_hidden.push_back(parse_scale_vector(source, "s_w_hidden_" + std::to_string(layer)));
             chain.s_h_prime.push_back(parse_scale_vector(source, "s_h_prime_hidden_" + std::to_string(layer)));
@@ -654,7 +682,26 @@ namespace gatzk::util
         {
             throw std::runtime_error("canonical quantization scale-chain source rounding policy mismatch");
         }
-        validate_scale_chain_shape(chain, hidden_profile, K_out);
+        validate_scale_chain_shape(chain, base_profile, K_out);
+        if (structure)
+        {
+            chain.schema = quant_cfg_id;
+            const auto uniform_scale = [](const auto &values) {
+                if (!std::all_of(values.begin(), values.end(), [&](auto value) { return value == values.front(); }))
+                    throw std::runtime_error("structural experiment requires uniform registered scales");
+                return values.front();
+            };
+            for (auto *values : {&chain.s_h, &chain.s_agg_pre, &chain.s_agg, &chain.s_cat})
+                values->assign(hidden_profile.size() + (values == &chain.s_h ? 1 : 0), uniform_scale(*values));
+            for (auto *matrix : {&chain.s_w_hidden, &chain.s_h_prime, &chain.s_a_src_hidden, &chain.s_a_dst_hidden})
+            {
+                const auto value = uniform_scale(matrix->front());
+                if (uniform_scale(matrix->back()) != value)
+                    throw std::runtime_error("structural experiment requires identical hidden layer scales");
+                matrix->assign(hidden_profile.size(), std::vector<std::uint64_t>(hidden_profile.front().head_count, value));
+            }
+            validate_scale_chain_shape(chain, hidden_profile, K_out);
+        }
         return chain;
     }
 
@@ -764,6 +811,17 @@ namespace gatzk::util
             config.opening_mode = entries["opening_mode"];
         if (entries.contains("binding_mode"))
             config.binding_mode = entries["binding_mode"];
+        const auto read_layout_flag = [&](const char *key, bool &destination)
+        {
+            if (const auto it = entries.find(key); it != entries.end())
+            {
+                if (it->second != "true" && it->second != "false")
+                    throw std::runtime_error(std::string(key) + " must be true or false");
+                destination = it->second == "true";
+            }
+        };
+        read_layout_flag("feature_folding", config.feature_folding);
+        read_layout_flag("shared_neighborhood", config.shared_neighborhood);
         if (entries.contains("proof_task"))
             config.proof_task = entries["proof_task"];
         if (entries.contains("security_profile_id"))

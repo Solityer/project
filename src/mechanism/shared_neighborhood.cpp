@@ -9,6 +9,7 @@
 #include <limits>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 
 namespace gatzk::mechanism::internal
 {
@@ -24,6 +25,8 @@ namespace gatzk::mechanism::internal
         constexpr const char *kPStarEdge = "sn/P_star_edge";
         constexpr const char *kBStar = "sn/B_star_edge";
         constexpr const char *kJStar = "sn/J_star_node";
+        constexpr const char *kSourceScore = "sn/source_score_node";
+        constexpr const char *kEdgeSourceScore = "sn/source_score_edge";
         constexpr const char *kProductQuotient = "sn/Q_product";
         constexpr const char *kMapNode = "sn/map/R_node";
         constexpr const char *kMapEdge = "sn/map/R_edge";
@@ -34,6 +37,7 @@ namespace gatzk::mechanism::internal
         std::string v_label(std::size_t lane) { return "sn/V_edge/" + std::to_string(lane); }
         std::string hagg_label(std::size_t lane) { return "sn/Hagg_node/" + std::to_string(lane); }
         std::string projection_label(std::size_t lane) { return "sn/P_node/" + std::to_string(lane); }
+        std::string edge_projection_label(std::size_t lane) { return "sn/P_edge/" + std::to_string(lane); }
         std::string numerator_label(std::size_t lane) { return "sn/J_node/" + std::to_string(lane); }
 
         std::vector<std::string> channels(const PublicStatement &statement)
@@ -182,6 +186,8 @@ namespace gatzk::mechanism::internal
             labels.push_back(kSum);
             for (std::size_t lane = 0; lane < s.width; ++lane)
                 labels.push_back(integer ? numerator_label(lane) : hagg_label(lane));
+            if (integer)
+                labels.push_back(kSourceScore);
             return labels;
         }
 
@@ -189,7 +195,17 @@ namespace gatzk::mechanism::internal
         {
             auto labels = source_commitment_labels(s);
             if (uses_integer_numerator(s.variant))
-                labels.insert(labels.end(), {kPStar, kJStar, kPStarEdge, kBStar});
+            {
+                if (materializes_integer_edge_projection(s.variant))
+                {
+                    for (std::size_t lane = 0; lane < s.width; ++lane)
+                        labels.push_back(edge_projection_label(lane));
+                    labels.insert(labels.end(), {kPStarEdge, kJStar, kBStar});
+                }
+                else
+                    labels.insert(labels.end(), {kPStar, kJStar, kPStarEdge, kBStar});
+                labels.push_back(kEdgeSourceScore);
+            }
             else
                 labels.insert(labels.end(), {kVStar, kHaggStar});
             if (s.variant == Variant::Original)
@@ -217,48 +233,68 @@ namespace gatzk::mechanism::internal
                 commit_masked_evaluations(context, hagg_label(lane), pad_to_domain(raw.hagg[lane], s.node_domain_size), node_domain, 8);
         }
 
-        void commit_integer_sources(ProofBuildContext &context)
+    }
+
+    void commit_integer_neighborhood_operands(ProofBuildContext &context)
+    {
+        require(context.real_input != nullptr, "integer numerator proof requires a complete real graph input");
+        const auto &s = context.statement;
+        const auto &w = context.real_input->witness;
+        require(w.width >= s.width && w.node_count == s.nodes && w.edge_count == s.edges && w.e_src.size() == s.nodes &&
+                w.node_ptr == s.node_ptr && w.edge_ptr == s.edge_ptr, "integer numerator witness shape differs from its public statement");
+        std::vector<std::pair<std::size_t, std::size_t>> groups;
+        std::size_t group_start = 0;
+        for (std::size_t edge = 0; edge < s.edges; ++edge)
         {
-            require(context.real_input != nullptr, "integer numerator proof requires a complete real graph input");
-            const auto &s = context.statement;
-            const auto &w = context.real_input->witness;
-            require(w.width == s.width && w.node_count == s.nodes && w.edge_count == s.edges &&
-                    w.node_ptr == s.node_ptr && w.edge_ptr == s.edge_ptr, "integer numerator witness shape differs from its public statement");
-            std::vector<std::pair<std::size_t, std::size_t>> groups;
-            std::size_t group_start = 0;
-            for (std::size_t edge = 0; edge < s.edges; ++edge)
+            require(w.edge_src_indices.at(edge) == s.topology[edge].src && w.edge_dst_indices.at(edge) == s.topology[edge].dst,
+                    "integer numerator witness edge differs from its public statement");
+            if (edge != 0 && s.topology[edge - 1].dst != s.topology[edge].dst)
             {
-                require(w.edge_src_indices.at(edge) == s.topology[edge].src && w.edge_dst_indices.at(edge) == s.topology[edge].dst,
-                        "integer numerator witness edge differs from its public statement");
-                if (edge != 0 && s.topology[edge - 1].dst != s.topology[edge].dst)
-                {
-                    groups.emplace_back(group_start, edge);
-                    group_start = edge;
-                }
-            }
-            groups.emplace_back(group_start, s.edges);
-            const auto numerator = protocol::weighted_edge_aggregate_raw_by_destination(
-                w.u_raw, w.h_prime_raw, w.edge_src_indices, w.edge_dst_indices, groups, s.nodes, "mechanism integer numerator");
-            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
-            const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
-            commit_masked_evaluations(context, kU, pad_to_domain(w.u, s.edge_domain_size), edge_domain, 8);
-            for (std::size_t lane = 0; lane < s.width; ++lane)
-            {
-                std::vector<FieldElement> projection(s.node_domain_size, FieldElement::zero());
-                for (std::size_t node = 0; node < s.nodes; ++node)
-                    projection[node] = w.h_prime[node][lane];
-                commit_masked_evaluations(context, projection_label(lane), projection, node_domain, 8);
-            }
-            commit_masked_evaluations(context, kSum, pad_to_domain(w.sum, s.node_domain_size), node_domain, 8);
-            for (std::size_t lane = 0; lane < s.width; ++lane)
-            {
-                std::vector<FieldElement> column(s.node_domain_size, FieldElement::zero());
-                for (std::size_t node = 0; node < s.nodes; ++node)
-                    column[node] = FieldElement::from_signed(numerator[node * s.width + lane]);
-                commit_masked_evaluations(context, numerator_label(lane), column, node_domain, 8);
+                groups.emplace_back(group_start, edge);
+                group_start = edge;
             }
         }
+        groups.emplace_back(group_start, s.edges);
+        const auto numerator = protocol::weighted_edge_aggregate_raw_by_destination(
+            w.u_raw, w.h_prime_raw, w.edge_src_indices, w.edge_dst_indices, groups, s.nodes, "mechanism integer numerator");
+        const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+        const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
+        constexpr std::size_t rank = 8;
+        require(context.operand_masks.empty() || context.operand_masks.size() == (2 * s.width + 3) * rank,
+                "authorized integer operand mask inventory does not match the statement");
+        std::size_t offset = 0;
+        const auto commit_operand = [&](const std::string &label, const auto &values, const auto &domain)
+        {
+            if (context.operand_masks.empty())
+                commit_masked_evaluations(context, label, values, domain, rank);
+            else
+            {
+                const auto mask = context.operand_masks.subspan(offset, rank);
+                offset += rank;
+                commit_polynomial(context, label, make_masked_evaluation_polynomial(label, values, domain, {mask.begin(), mask.end()}));
+            }
+        };
+        commit_operand(kU, pad_to_domain(w.u, s.edge_domain_size), edge_domain);
+        for (std::size_t lane = 0; lane < s.width; ++lane)
+        {
+            std::vector<FieldElement> projection(s.node_domain_size, FieldElement::zero());
+            for (std::size_t node = 0; node < s.nodes; ++node)
+                projection[node] = w.h_prime[node][lane];
+            commit_operand(projection_label(lane), projection, node_domain);
+        }
+        commit_operand(kSum, pad_to_domain(w.sum, s.node_domain_size), node_domain);
+        for (std::size_t lane = 0; lane < s.width; ++lane)
+        {
+            std::vector<FieldElement> column(s.node_domain_size, FieldElement::zero());
+            for (std::size_t node = 0; node < s.nodes; ++node)
+                column[node] = FieldElement::from_signed(numerator[node * w.width + lane]);
+            commit_operand(numerator_label(lane), column, node_domain);
+        }
+        commit_operand(kSourceScore, pad_to_domain(w.e_src, s.node_domain_size), node_domain);
+    }
 
+    namespace
+    {
         void require_linear_mask_lineage(const ProofBuildContext &context, const std::string &derived_label,
                                          const std::vector<std::pair<std::string, FieldElement>> &terms)
         {
@@ -704,12 +740,94 @@ namespace gatzk::mechanism::internal
 
         struct MappingColumns
         {
+            struct Lookup
+            {
+                std::vector<std::pair<std::string, FieldElement>> node_terms, edge_terms;
+                std::string node_inverse, edge_inverse;
+            };
             std::vector<MappingColumn> node;
             std::vector<MappingColumn> edge;
+            std::size_t source_relations = 0;
+            std::vector<Lookup> lookups;
+            FieldElement beta;
         };
 
+        std::vector<MappingColumns::Lookup> source_lookups(const PublicStatement &s, const FieldElement &eta)
+        {
+            if (!uses_source_logup(s.variant))
+                return {};
+            const bool tuple = s.variant == Variant::IntegerTupleLogUp;
+            std::vector<MappingColumns::Lookup> result(tuple ? 1 : s.width);
+            for (std::size_t index = 0; index < result.size(); ++index)
+            {
+                auto &lookup = result[index];
+                lookup.node_inverse = "sn/source_logup/inv_node/" + std::to_string(index);
+                lookup.edge_inverse = "sn/source_logup/inv_edge/" + std::to_string(index);
+                auto coefficient = eta;
+                if (index == 0)
+                {
+                    lookup.node_terms.emplace_back(kSourceScore, coefficient);
+                    lookup.edge_terms.emplace_back(kEdgeSourceScore, coefficient);
+                    coefficient *= eta;
+                }
+                for (std::size_t lane = index; lane < (tuple ? s.width : index + 1); ++lane)
+                {
+                    lookup.node_terms.emplace_back(projection_label(lane), coefficient);
+                    lookup.edge_terms.emplace_back(edge_projection_label(lane), coefficient);
+                    coefficient *= eta;
+                }
+            }
+            return result;
+        }
+
+        template <typename Context>
+        auto prepare_source_lookups(Context &context)
+        {
+            const auto nonzero = [](const auto &value) { return value.is_zero(); };
+            std::vector<MappingColumns::Lookup> lookups;
+            auto beta = FieldElement::zero();
+            if (!uses_source_logup(context.statement.variant))
+                return std::pair{std::move(lookups), beta};
+            lookups = source_lookups(context.statement, context.transcript.challenge_excluding("sn/source_logup/eta", nonzero));
+            beta = context.transcript.challenge_excluding("sn/source_logup/beta", nonzero);
+            const auto &s = context.statement;
+            for (const auto &lookup : lookups)
+            {
+                if constexpr (std::is_same_v<Context, ProofBuildContext>)
+                {
+                    const auto inverse = [&](const std::string &label, const auto &terms, bool edge)
+                    {
+                        const auto active = edge ? s.edges : s.nodes;
+                        const auto &name = edge ? s.edge_domain : s.node_domain;
+                        const auto capacity = edge ? s.edge_domain_size : s.node_domain_size;
+                        std::vector<FieldElement> values(active, FieldElement::zero());
+                        for (std::size_t row = 0; row < active; ++row)
+                            values[row] = beta - FieldElement(edge ? s.topology[row].src : row);
+                        for (const auto &[column, coefficient] : terms)
+                        {
+                            const auto &source = context.objects.at(column).opening_polynomial->values();
+                            for (std::size_t row = 0; row < active; ++row)
+                                values[row] -= coefficient * source[row];
+                        }
+                        algebra::batch_invert_in_place(&values);
+                        values.resize(capacity, FieldElement::zero());
+                        commit_masked_evaluations(context, label, values, algebra::RootOfUnityDomain::create(name, capacity), 8);
+                    };
+                    inverse(lookup.node_inverse, lookup.node_terms, false);
+                    inverse(lookup.edge_inverse, lookup.edge_terms, true);
+                }
+                else
+                {
+                    absorb_recorded_commitment(context, lookup.node_inverse);
+                    absorb_recorded_commitment(context, lookup.edge_inverse);
+                }
+            }
+            return std::pair{std::move(lookups), beta};
+        }
+
         MappingColumns mapping_columns(const PublicStatement &s, const std::vector<ChannelWitness> &channels,
-                                       const std::vector<FieldElement> &starts, const FieldElement &r, const FieldElement &chi)
+                                       const std::vector<FieldElement> &starts, const FieldElement &r, const FieldElement &chi,
+                                       std::vector<MappingColumns::Lookup> lookups, const FieldElement &beta)
         {
             std::vector<protocol::FixedMappingRow> source_rows, target_starts;
             source_rows.reserve(s.edges);
@@ -722,22 +840,54 @@ namespace gatzk::mechanism::internal
             }
             require(target_starts.size() == s.nodes, "integer SN target segment starts do not cover every node");
 
-            std::vector<std::size_t> sizes{ s.node_domain_size, s.edge_domain_size };
-            std::vector<protocol::FixedMapping> maps{{1, 0, source_rows}};
-            for (std::size_t i = 0; i < channels.size(); ++i)
+            const bool unfolded = materializes_integer_edge_projection(s.variant);
+            const auto projection_count = lookups.empty() ? (unfolded ? s.width : 1) : 0;
+            const auto source_count = lookups.empty() ? projection_count + 1 : 0;
+            std::vector<std::size_t> sizes;
+            std::vector<protocol::FixedMapping> maps;
+            for (std::size_t i = 0; i < source_count + channels.size(); ++i)
             {
-                const auto node_column = sizes.size();
+                const auto node_index = sizes.size();
                 sizes.insert(sizes.end(), {s.node_domain_size, s.edge_domain_size});
-                maps.push_back({node_column + 1, node_column, target_starts});
+                maps.push_back({node_index + 1, node_index, i < source_count ? source_rows : target_starts});
             }
             auto weights = protocol::fixed_mapping_weights(sizes, maps, r, chi);
             MappingColumns result;
-            result.node.push_back({kPStar, std::move(weights[0])});
-            result.edge.push_back({kPStarEdge, std::move(weights[1])});
+            result.source_relations = source_count + lookups.size();
+            result.lookups = std::move(lookups);
+            result.beta = beta;
+            for (std::size_t i = 0; i < projection_count; ++i)
+            {
+                result.node.push_back({unfolded ? projection_label(i) : kPStar, std::move(weights[2 * i])});
+                result.edge.push_back({unfolded ? edge_projection_label(i) : kPStarEdge, std::move(weights[2 * i + 1])});
+            }
+            if (result.lookups.empty())
+            {
+                result.node.push_back({kSourceScore, std::move(weights[2 * projection_count])});
+                result.edge.push_back({kEdgeSourceScore, std::move(weights[2 * projection_count + 1])});
+            }
+            auto lookup_weight = FieldElement::one();
+            for (std::size_t i = 0; i < channels.size(); ++i)
+                lookup_weight *= chi;
+            std::vector<std::uint64_t> counts(s.nodes, 0);
+            for (const auto &edge : s.topology)
+                ++counts.at(edge.src);
+            for (const auto &lookup : result.lookups)
+            {
+                std::vector<FieldElement> node_weights(s.node_domain_size, FieldElement::zero());
+                std::vector<FieldElement> edge_weights(s.edge_domain_size, FieldElement::zero());
+                for (std::size_t node = 0; node < s.nodes; ++node)
+                    node_weights[node] = lookup_weight * FieldElement(counts[node]);
+                std::fill_n(edge_weights.begin(), s.edges, -lookup_weight);
+                result.node.push_back({lookup.node_inverse, std::move(node_weights)});
+                result.edge.push_back({lookup.edge_inverse, std::move(edge_weights)});
+                lookup_weight *= chi;
+            }
             for (std::size_t i = 0; i < channels.size(); ++i)
             {
-                result.node.push_back({channels[i].target_node_label, std::move(weights[2 + 2 * i])});
-                result.edge.push_back({target_edge_label(channels[i].channel), std::move(weights[3 + 2 * i])});
+                const auto index = 2 * (source_count + i);
+                result.node.push_back({channels[i].target_node_label, std::move(weights[index])});
+                result.edge.push_back({target_edge_label(channels[i].channel), std::move(weights[index + 1])});
             }
             return result;
         }
@@ -751,13 +901,22 @@ namespace gatzk::mechanism::internal
                 labels.push_back(column.label);
             for (const auto &column : columns.edge)
                 labels.push_back(column.label);
+            if (columns.edge.front().label != kPStarEdge)
+                labels.push_back(kPStarEdge);
+            for (const auto &lookup : columns.lookups)
+            {
+                for (const auto &[name, _] : lookup.node_terms)
+                    labels.push_back(name);
+                for (const auto &[name, _] : lookup.edge_terms)
+                    labels.push_back(name);
+            }
             return labels;
         }
 
         std::vector<std::string> map_previous_labels(const MappingColumns &columns)
         {
             std::vector<std::string> labels;
-            for (std::size_t i = 1; i < columns.edge.size(); ++i)
+            for (std::size_t i = columns.source_relations; i < columns.edge.size(); ++i)
                 labels.push_back(columns.edge[i].label);
             return labels;
         }
@@ -805,10 +964,11 @@ namespace gatzk::mechanism::internal
             const auto &s = context.statement;
             const auto node_domain = algebra::RootOfUnityDomain::create(s.node_domain, s.node_domain_size);
             const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            auto [lookups, beta] = prepare_source_lookups(context);
             const auto r = context.transcript.challenge("sn/map/r");
             const auto nonzero = [](const FieldElement &value) { return value.is_zero(); };
             const auto chi = context.transcript.challenge_excluding("sn/map/chi", nonzero);
-            auto columns = mapping_columns(s, channels, starts, r, chi);
+            auto columns = mapping_columns(s, channels, starts, r, chi, std::move(lookups), beta);
             const auto commit_state = [&](const char *label, const auto &domain, const std::vector<MappingColumn> &terms)
             {
                 std::vector<FieldElement> contributions(domain->size, FieldElement::zero());
@@ -884,6 +1044,29 @@ namespace gatzk::mechanism::internal
                     power *= alpha;
                 }
                 residual = add_poly(residual, mul_poly(sub_poly(one, valid), padding));
+                if (!columns.lookups.empty())
+                {
+                    std::vector<FieldElement> ids(domain->size, FieldElement::zero());
+                    for (std::size_t row = 0; row < (edge ? s.edges : s.nodes); ++row)
+                        ids[row] = FieldElement(edge ? s.topology[row].src : row);
+                    const auto denominator_base = sub_poly({columns.beta}, materialize(selector_polynomial("sn/map/source_id", ids, domain)));
+                    for (const auto &lookup : columns.lookups)
+                    {
+                        auto denominator = denominator_base;
+                        for (const auto &[name, scalar] : edge ? lookup.edge_terms : lookup.node_terms)
+                        {
+                            auto column = coefficients(name);
+                            for (auto &value : column)
+                                value *= scalar;
+                            denominator = sub_poly(denominator, column);
+                        }
+                        auto inverse_residual = sub_poly(valid, mul_poly(denominator, coefficients(edge ? lookup.edge_inverse : lookup.node_inverse)));
+                        for (auto &value : inverse_residual)
+                            value *= power;
+                        residual = add_poly(residual, inverse_residual);
+                        power *= alpha;
+                    }
+                }
                 return quotient_by_domain_vanishing(Polynomial::from_coefficients(label, std::move(residual)), domain->size, label);
             };
             commit_quotient_with_mask(context, kMapNodeQuotient,
@@ -905,12 +1088,13 @@ namespace gatzk::mechanism::internal
         MappingColumns begin_integer_mapping(ProofVerifyContext &context, const std::vector<ChannelWitness> &channels,
                                              const std::vector<FieldElement> &starts)
         {
+            auto [lookups, beta] = prepare_source_lookups(context);
             const auto r = context.transcript.challenge("sn/map/r");
             const auto nonzero = [](const FieldElement &value) { return value.is_zero(); };
             const auto chi = context.transcript.challenge_excluding("sn/map/chi", nonzero);
             absorb_recorded_commitment(context, kMapNode);
             absorb_recorded_commitment(context, kMapEdge);
-            return mapping_columns(context.statement, channels, starts, r, chi);
+            return mapping_columns(context.statement, channels, starts, r, chi, std::move(lookups), beta);
         }
 
         bool verify_integer_mapping(ProofVerifyContext &context, const MappingColumns &columns, const std::vector<FieldElement> &starts)
@@ -973,10 +1157,29 @@ namespace gatzk::mechanism::internal
                 edge_residual += power * (FieldElement::one() - valid) * value(source);
                 power *= alpha;
             }
+            const auto edge_id = columns.lookups.empty() ? FieldElement::zero() : evaluate_public_edge_endpoint(s, zeta, true);
+            const auto node_id = columns.lookups.empty() ? FieldElement::zero() : evaluate_public_node_id(s, zeta);
+            const auto lookup_residual = [&](const auto &lookup, bool edge)
+            {
+                auto denominator = columns.beta - (edge ? edge_id : node_id);
+                for (const auto &[name, coefficient] : edge ? lookup.edge_terms : lookup.node_terms)
+                    denominator -= coefficient * value(name);
+                return (edge ? valid : valid_node) - denominator * value(edge ? lookup.edge_inverse : lookup.node_inverse);
+            };
+            for (const auto &lookup : columns.lookups)
+            {
+                edge_residual += power * lookup_residual(lookup, true);
+                power *= alpha;
+            }
             power = alpha * alpha;
             for (const auto &source : map_padding_labels(columns.node, false))
             {
                 node_residual += power * (FieldElement::one() - valid_node) * value(source);
+                power *= alpha;
+            }
+            for (const auto &lookup : columns.lookups)
+            {
+                node_residual += power * lookup_residual(lookup, false);
                 power *= alpha;
             }
             return node_residual == raw_quotient(kMapNodeQuotient, *node_domain) &&
@@ -1031,9 +1234,8 @@ namespace gatzk::mechanism::internal
 
     std::string integer_operand_commitments_digest(const PublicStatement &statement, const MechanismProof &proof)
     {
-        auto material = std::string("zkGAT integer numerator operands");
-        material += statement.srs_manifest_sha256;
-        material += statement.pair_input_commitment_sha256;
+        auto material = std::string("zkGAT integer numerator operands v2");
+        material += sha256_hex(statement.canonical_json());
         for (const auto &label : source_commitment_labels(statement))
         {
             material += label;
@@ -1051,7 +1253,10 @@ namespace gatzk::mechanism::internal
         const bool integer = uses_integer_numerator(s.variant);
         if (integer)
         {
-            labels.insert(labels.end(), {target_edge_label("den"), target_edge_label("agg"), kMapNode, kMapEdge});
+            labels.insert(labels.end(), {target_edge_label("den"), target_edge_label("agg")});
+            for (const auto &lookup : source_lookups(s, FieldElement::one()))
+                labels.insert(labels.end(), {lookup.node_inverse, lookup.edge_inverse});
+            labels.insert(labels.end(), {kMapNode, kMapEdge});
             if (uses_shared_neighborhood(s.variant))
                 labels.insert(labels.end(), {kW, target_edge_label("shared")});
         }
@@ -1103,20 +1308,33 @@ namespace gatzk::mechanism::internal
         const auto &s = context.statement;
         validate_topology(s);
         const bool integer = uses_integer_numerator(s.variant);
+        const bool unfolded = materializes_integer_edge_projection(s.variant);
         if (integer)
-            commit_integer_sources(context);
+            commit_integer_neighborhood_operands(context);
         else
             commit_raw_witness(context, make_raw_witness(context));
 
+        if (unfolded)
+        {
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            const auto &witness = context.real_input->witness;
+            for (std::size_t lane = 0; lane < s.width; ++lane)
+            {
+                std::vector<FieldElement> column(s.edge_domain_size, FieldElement::zero());
+                for (std::size_t edge = 0; edge < s.edges; ++edge)
+                    column[edge] = witness.h_prime[s.topology[edge].src][lane];
+                commit_masked_evaluations(context, edge_projection_label(lane), column, edge_domain, 8);
+            }
+        }
         const auto xi = context.transcript.challenge_excluding("sn/width_fold_xi", [](const FieldElement &x) { return x.is_zero(); });
         const auto node_label = integer ? kJStar : kHaggStar;
         const auto weight_label = integer ? kBStar : kVStar;
-        const auto first_fold = integer ? kPStar : kVStar;
+        const auto first_fold = unfolded ? kPStarEdge : (integer ? kPStar : kVStar);
         std::vector<std::pair<std::string, FieldElement>> first_terms, target_terms;
         auto xi_power = FieldElement::one();
         for (std::size_t lane = 0; lane < s.width; ++lane)
         {
-            first_terms.emplace_back(integer ? projection_label(lane) : v_label(lane), xi_power);
+            first_terms.emplace_back(unfolded ? edge_projection_label(lane) : (integer ? projection_label(lane) : v_label(lane)), xi_power);
             target_terms.emplace_back(integer ? numerator_label(lane) : hagg_label(lane), xi_power);
             xi_power *= xi;
         }
@@ -1136,20 +1354,30 @@ namespace gatzk::mechanism::internal
         const auto starts = group_start_selector(s);
         const auto ends = group_end_selector(s, starts);
         MappingColumns mapping;
-        std::vector<FieldElement> node_projection, edge_projection, folded_edges;
+        std::vector<FieldElement> folded_edges;
         if (integer)
         {
-            node_projection = active_values(kPStar, s.nodes);
-            edge_projection.resize(s.edges);
+            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
+            std::vector<FieldElement> edge_projection;
+            if (unfolded)
+                edge_projection = active_values(kPStarEdge, s.edges);
+            else
+            {
+                const auto node_projection = active_values(kPStar, s.nodes);
+                edge_projection.resize(s.edges);
+                for (std::size_t edge = 0; edge < s.edges; ++edge)
+                    edge_projection[edge] = node_projection[s.topology[edge].src];
+                commit_masked_evaluations(context, kPStarEdge, pad_to_domain(edge_projection, s.edge_domain_size), edge_domain, 8);
+            }
             folded_edges.resize(s.edges);
             for (std::size_t edge = 0; edge < s.edges; ++edge)
-            {
-                edge_projection[edge] = node_projection[s.topology[edge].src];
                 folded_edges[edge] = u[edge] * edge_projection[edge];
-            }
-            const auto edge_domain = algebra::RootOfUnityDomain::create(s.edge_domain, s.edge_domain_size);
-            commit_masked_evaluations(context, kPStarEdge, pad_to_domain(edge_projection, s.edge_domain_size), edge_domain, 8);
             commit_masked_evaluations(context, kBStar, pad_to_domain(folded_edges, s.edge_domain_size), edge_domain, 8);
+            const auto &witness = context.real_input->witness;
+            std::vector<FieldElement> edge_scores(s.edge_domain_size, FieldElement::zero());
+            for (std::size_t edge = 0; edge < s.edges; ++edge)
+                edge_scores[edge] = witness.e_src[s.topology[edge].src];
+            commit_masked_evaluations(context, kEdgeSourceScore, edge_scores, edge_domain, 8);
             const std::vector<ChannelWitness> fixed_targets{{"den", {}, {}, kSum, denominator}, {"agg", {}, {}, kJStar, folded_targets}};
             for (const auto &target : fixed_targets)
                 commit_masked_evaluations(context, target_edge_label(target.channel),
@@ -1209,18 +1437,22 @@ namespace gatzk::mechanism::internal
         const auto &s = context.statement;
         validate_topology(s);
         const bool integer = uses_integer_numerator(s.variant);
+        const bool unfolded = materializes_integer_edge_projection(s.variant);
         for (const auto &label : source_commitment_labels(s))
             absorb_recorded_commitment(context, label);
+        if (unfolded)
+            for (std::size_t lane = 0; lane < s.width; ++lane)
+                absorb_recorded_commitment(context, edge_projection_label(lane));
 
         const auto xi = context.transcript.challenge_excluding("sn/width_fold_xi", [](const FieldElement &x) { return x.is_zero(); });
         const auto node_label = integer ? kJStar : kHaggStar;
         const auto weight_label = integer ? kBStar : kVStar;
-        const auto first_fold = integer ? kPStar : kVStar;
+        const auto first_fold = unfolded ? kPStarEdge : (integer ? kPStar : kVStar);
         auto xi_power = FieldElement::one();
         std::vector<std::pair<std::string, FieldElement>> first_terms, target_terms;
         for (std::size_t lane = 0; lane < s.width; ++lane)
         {
-            first_terms.emplace_back(integer ? projection_label(lane) : v_label(lane), xi_power);
+            first_terms.emplace_back(unfolded ? edge_projection_label(lane) : (integer ? projection_label(lane) : v_label(lane)), xi_power);
             target_terms.emplace_back(integer ? numerator_label(lane) : hagg_label(lane), xi_power);
             xi_power *= xi;
         }
@@ -1233,8 +1465,10 @@ namespace gatzk::mechanism::internal
         MappingColumns mapping;
         if (integer)
         {
-            absorb_recorded_commitment(context, kPStarEdge);
+            if (!unfolded)
+                absorb_recorded_commitment(context, kPStarEdge);
             absorb_recorded_commitment(context, kBStar);
+            absorb_recorded_commitment(context, kEdgeSourceScore);
             absorb_recorded_commitment(context, target_edge_label("den"));
             absorb_recorded_commitment(context, target_edge_label("agg"));
             const std::vector<ChannelWitness> fixed_targets{{"den", {}, {}, kSum, {}}, {"agg", {}, {}, kJStar, {}}};

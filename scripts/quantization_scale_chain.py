@@ -9,7 +9,7 @@ bundle export must never carry a second scale table or a scale-only default.
 from __future__ import annotations
 
 import pathlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Mapping, Sequence
 
 import numpy as np
@@ -17,6 +17,7 @@ import numpy as np
 _SOURCE_PATH = pathlib.Path(__file__).resolve().parents[1] / "configs" / "quantization_scale_chain.cfg"
 CANONICAL_QUANT_CFG_ID = "gat_l3_scale_chain"
 CANONICAL_CHAIN_SCHEMA = "gat_l3_scale_chain"
+STRUCTURE_QUANT_CFG_ID = "gat_structure_scale_chain"
 
 ROW_NORMALIZE_INPUT_PREPROCESS_ID = "row_normalize"
 OGBN_ARXIV_INTERNAL_NAME = "ogbn_arxiv"
@@ -163,13 +164,30 @@ class QuantizationScaleChain:
 def canonical_quantization_scale_chain(
     quant_cfg_id: str = CANONICAL_QUANT_CFG_ID, hidden_profile: Sequence[Mapping[str, object]] | None = None, k_out: int = 2
 ) -> QuantizationScaleChain:
+    shape = tuple((int(entry["head_count"]), int(entry["head_dim"])) for entry in hidden_profile or ())
+    if quant_cfg_id == STRUCTURE_QUANT_CFG_ID:
+        if shape not in (((8, 8),), ((8, 8),) * 3, ((4, 16),) * 2, ((16, 4),) * 2, ((8, 4),) * 2, ((8, 16),) * 2):
+            raise ValueError("scale chain requires a registered Cora structural profile")
+        base = canonical_quantization_scale_chain(k_out=k_out)
+
+        def uniform(values):
+            if len(set(values)) != 1:
+                raise ValueError("structural experiment requires uniform registered scales")
+            return values[0]
+
+        layers = len(shape)
+        heads = shape[0][0]
+        vectors = {name: (uniform(getattr(base, name)),) * (layers + (name == "s_h"))
+                   for name in ("s_h", "s_agg_pre", "s_agg", "s_cat")}
+        matrices = {name: ((uniform(tuple(value for row in getattr(base, name) for value in row)),) * heads,) * layers
+                    for name in ("s_w_hidden", "s_h_prime_hidden", "s_a_src_hidden", "s_a_dst_hidden")}
+        return replace(base, schema=STRUCTURE_QUANT_CFG_ID, quant_cfg_id=STRUCTURE_QUANT_CFG_ID, **vectors, **matrices)
+
     values = _read_source()
     if quant_cfg_id != values.get("quant_cfg_id") or quant_cfg_id != CANONICAL_QUANT_CFG_ID:
         raise ValueError("unsupported quant_cfg_id; formal training requires the registered canonical scale chain")
-    if hidden_profile is not None:
-        shape = tuple((int(entry["head_count"]), int(entry["head_dim"])) for entry in hidden_profile)
-        if shape != ((8, 8), (8, 8)):
-            raise ValueError("canonical quantization scale chain requires hidden_profile=[8x8,8x8]")
+    if hidden_profile is not None and shape != ((8, 8), (8, 8)):
+        raise ValueError("canonical quantization scale chain requires hidden_profile=[8x8,8x8]")
     if int(k_out) != 2:
         raise ValueError("canonical quantization scale chain requires K_out=2")
 

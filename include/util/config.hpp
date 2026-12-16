@@ -20,6 +20,7 @@ namespace gatzk::util
 
     struct QuantizationScaleChain
     {
+        std::string schema = "gat_l3_scale_chain";
         std::uint64_t s_input = 0;
         std::uint64_t s_delta = 0;
         std::uint64_t s_exp = 0;
@@ -79,6 +80,8 @@ namespace gatzk::util
         std::string output_mode = "public_logits";
         std::string opening_mode = "point_grouped_batch_opening";
         std::string binding_mode = "zk_subproof_for_crpc";
+        bool feature_folding = true;
+        bool shared_neighborhood = true;
         std::string proof_task = "node_classification_full_gat";
         std::string security_profile_id = "zkgat_secure_profile";
         std::size_t num_classes = 2;

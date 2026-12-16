@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -139,6 +140,8 @@ namespace gatzk::protocol
         std::string output_mode = "public_logits";
         std::string opening_mode = "point_grouped_batch_opening";
         std::string binding_mode = "zk_subproof_for_crpc";
+        bool feature_folding = true;
+        bool shared_neighborhood = true;
         std::string proof_task = "node_classification_full_gat";
         std::string security_profile_id = "zkgat_secure_profile";
         std::size_t num_classes = 2;
@@ -625,6 +628,37 @@ namespace gatzk::protocol
         AggregationRouteRelationMeta source_route;
         AggregationRouteRelationMeta target_route;
         std::vector<std::string> commitment_order;
+        bool uses_public_mapping() const { return alpha_object.ends_with("_U"); }
+        std::string mapping_challenge(std::string_view role) const { return "map:" + relation_id + ":" + std::string(role); }
+        std::string mapping_endpoint_object() const { return source_route.relation_virtual_object; }
+        std::string projection_edge_column(std::size_t lane) const { return source_edge_object + "_Col" + std::to_string(lane); }
+        std::string denominator_pairing_challenge() const { return "lambda_integer_sn:" + relation_id; }
+        std::string denominator_psq_object() const { return psq_object + "_D"; }
+        std::vector<std::string> node_opening_objects() const
+        {
+            std::vector<std::string> objects{source_node_object, target_node_object};
+            if (uses_public_mapping())
+                objects.push_back(source_route.node_accumulator_object);
+            return objects;
+        }
+        std::vector<std::string> edge_opening_objects() const
+        {
+            std::vector<std::string> objects{source_edge_object, target_edge_object, product_object, psq_object};
+            const auto denominator = denominator_psq_object();
+            if (std::find(commitment_order.begin(), commitment_order.end(), denominator) != commitment_order.end())
+                objects.push_back(denominator);
+            if (uses_public_mapping())
+            {
+                objects.push_back(source_route.edge_accumulator_object);
+                for (std::size_t lane = 0; lane < column_count; ++lane)
+                {
+                    auto column = projection_edge_column(lane);
+                    if (std::find(commitment_order.begin(), commitment_order.end(), column) != commitment_order.end())
+                        objects.push_back(std::move(column));
+                }
+            }
+            return objects;
+        }
         bool operator==(const AggregationRelationMeta &) const = default;
     };
 
